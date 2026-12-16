@@ -8,5 +8,6 @@ test('GitHub Pages: base repo, SPA tv, SW scope, Actions vars',()=>{
  assert.match(read('public/sw.js'),/registration\.scope/);
  const y=read('.github/workflows/deploy-pages.yml');
  assert.match(y,/deploy-pages/);assert.match(y,/vars\.VITE_SUPABASE_URL/);assert.match(y,/secrets\.VITE_SUPABASE_ANON_KEY/);
+ assert.match(y,/node-version: 24/); // core.test importa fit.ts; Node 20 falla con ERR_UNKNOWN_FILE_EXTENSION
  assert.equal(fs.existsSync(new URL('../netlify.toml',import.meta.url)),false);
 });
