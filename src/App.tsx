@@ -1,0 +1,323 @@
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
+import QRCode from 'qrcode'
+import {fitFontSize,fitWrappedFontSize,livePremium} from './fit'
+import {Ad,Branch,LiveConfig,Screen,Zone,ZoneKind,defaultLive,TEMPLATES,designFromTemplate,BRANCH_SEED,adState,configured,defaultHours,draftSignature,emptyZones,longestVideoDuration,mxDate,openState,publishedSignature,supabase,timeLabel,validateFile,zoneClass,allowedKinds,textLimits,liveLayout} from './lib'
+
+const demoBranches:Branch[]=BRANCH_SEED.map(([slug,name],i)=>({id:`demo-${i}`,slug,name,address:'',phone:'',whatsapp:'443 471 9644',maps_url:'',photo_url:'',hours:defaultHours(),closures:[]}))
+let demoAds:Ad[]=[{id:'demo-welcome',kind:'qr',title:'Cotiza por WhatsApp',body:'Escanea y mándanos tu lista de material.',link_url:'https://wa.me/524434719644',media_url:'',media_path:'',layout:'franja',design:designFromTemplate('franja'),duration_seconds:10,sort_order:0,paused:false,starts_on:null,ends_on:null,deleted_at:null,branch_ids:demoBranches.map(b=>b.id)}]
+demoAds[0].design!.zones[0]={...demoAds[0].design!.zones[0],kind:'qr',title:demoAds[0].title,body:demoAds[0].body,link_url:demoAds[0].link_url}
+let demoScreens:Screen[]=[]
+const uid=()=>crypto.randomUUID()
+
+export default function App(){if(new URLSearchParams(location.search).has('stage-test'))return <StageTest/>;return (/(^|\/)tv(\/|$)/.test(location.pathname)||location.hash.startsWith('#/tv'))?<TV/>:<Panel/>}
+
+function Panel(){
+ const [user,setUser]=useState<any>(configured?undefined:{email:'demo@obs.mx'})
+ const [section,setSection]=useState<'anuncios'|'pantallas'|'sucursales'>('anuncios')
+ const [branches,setBranches]=useState<Branch[]>(demoBranches);const [ads,setAds]=useState<Ad[]>(demoAds);const [screens,setScreens]=useState<Screen[]>(demoScreens)
+ const [msg,setMsg]=useState('');const [published,setPublished]=useState<any[]>(()=>demoAds.flatMap(a=>(a.branch_ids||[]).map(branch_id=>({ad_id:a.id,branch_id,payload:a}))))
+ const dirty=draftSignature(ads)!==publishedSignature(published)
+ const load=useCallback(async()=>{if(!supabase)return;const [b,a,ab,s,pub]=await Promise.all([supabase.from('branches').select('*').order('name'),supabase.from('ads').select('*').is('deleted_at',null).order('sort_order'),supabase.from('ad_branches').select('*'),supabase.from('screens').select('*').order('created_at'),supabase.from('published_items').select('*').order('sort_order')]);const err=[b,a,ab,s,pub].find(r=>r.error)?.error;if(err){setMsg(`No se pudo cargar: ${err.message}`);return}setBranches(b.data as Branch[]);setScreens(s.data as Screen[]);setPublished(pub.data||[]);setAds((a.data as Ad[]).map(x=>({...x,branch_ids:(ab.data||[]).filter((r:any)=>r.ad_id===x.id).map((r:any)=>r.branch_id)})))},[])
+ useEffect(()=>{if(!supabase)return;supabase.auth.getSession().then(({data,error})=>{if(error)setMsg(`No se pudo revisar la sesión: ${error.message}`);setUser(data.session?.user||null)});const {data}=supabase.auth.onAuthStateChange((_e,s)=>setUser(s?.user||null));return()=>data.subscription.unsubscribe()},[])
+ useEffect(()=>{if(user)load()},[user,load])
+ useEffect(()=>{if(!supabase||!user)return;const ch=supabase.channel('panel').on('postgres_changes',{event:'*',schema:'public',table:'screens'},load).subscribe();const t=setInterval(load,60000);return()=>{supabase!.removeChannel(ch);clearInterval(t)}},[user,load])
+ if(user===undefined)return <div className="center"><img src="/assets/logo-obs.png"/><p>Cargando…</p></div>
+ if(!user)return <Login/>
+ const saveAd=async(ad:Ad,file?:File,opts:{allowEmpty?:boolean}={})=>{let next={...ad};const empty=emptyZones(next);if(empty.length&&!opts.allowEmpty)throw new Error(`Falta contenido en: ${empty.map(z=>z.name).join(', ')}. Completa cada zona antes de guardar.`);const vd=longestVideoDuration(next);if(vd)next.duration_seconds=vd;if(file){const err=validateFile(file);if(err)throw new Error(err);next.kind=file.type==='video/mp4'?'video':'image';if(file.type==='video/mp4')next.duration_seconds=await videoDuration(file);if(supabase){const path=`${uid()}-${file.name.replace(/[^\w.-]/g,'_')}`;const up=await supabase.storage.from('carteleria').upload(path,file);if(up.error)throw up.error;next.media_path=path;next.media_url=supabase.storage.from('carteleria').getPublicUrl(path).data.publicUrl}else next.media_url=URL.createObjectURL(file)}
+  if(supabase){const {branch_ids,...row}=next;const {data,error}=await supabase.from('ads').upsert(row).select().single();if(error)throw error;next={...data,branch_ids};const del=await supabase.from('ad_branches').delete().eq('ad_id',next.id);if(del.error)throw del.error;if(branch_ids?.length){const ins=await supabase.from('ad_branches').insert(branch_ids.map(branch_id=>({ad_id:next.id,branch_id})));if(ins.error)throw ins.error}}
+  setAds(prev=>{const exists=prev.some(x=>x.id===next.id);return (exists?prev.map(x=>x.id===next.id?next:x):[...prev,next]).sort((a,b)=>a.sort_order-b.sort_order)});if(supabase)await load();return next}
+ const publish=async(nextAds?:Ad[])=>{const list=nextAds||ads;const branchIds=new Set(list.filter(a=>!a.paused&&!a.deleted_at).flatMap(a=>a.branch_ids||[]));const count=screens.filter(s=>branchIds.has(s.branch_id)).length;const summary=`${list.filter(a=>!a.deleted_at).length} anuncios para ${branchIds.size} sucursales`;if(!confirm(`Publicar cambios\n\n${summary}.\nLlegará a ${count} pantalla(s) conectada(s).\n\n¿Publicar ahora?`))return;if(supabase){const {error}=await supabase.rpc('publish_changes',{p_summary:summary});if(error)return setMsg(error.message)}if(supabase)await load();else setPublished(list.filter(a=>!a.deleted_at&&!a.paused).flatMap(a=>(a.branch_ids||[]).map(branch_id=>({ad_id:a.id,branch_id,payload:a}))));setMsg(configured?'Publicado. Las TVs lo reciben en menos de 2 minutos.':'Demostración: en producción se publica a las TVs.') }
+ return <div className="app">
+  <header><img src="/assets/logo-obs.png" alt="OBS"/><div><b>Cartelería OBS</b><small>{configured?'Panel de sucursales · Etapa 4 · reproductor':'Demostración sin conectar · Etapa 4 · reproductor'}</small></div>{configured&&<button className="ghost" onClick={()=>supabase?.auth.signOut()}>Salir</button>}</header>
+  {msg&&<div className="toast" onClick={()=>setMsg('')}>{msg}</div>}
+  <main>
+   {section==='anuncios'&&<Ads branches={branches} ads={ads} setAds={setAds} saveAd={saveAd} publish={publish} setMsg={setMsg}/>}
+   {section==='pantallas'&&<Screens branches={branches} screens={screens} setScreens={setScreens} published={published} setMsg={setMsg} reload={load}/>}
+   {section==='sucursales'&&<Branches branches={branches} setBranches={setBranches} setMsg={setMsg}/>}
+  </main>
+  {dirty&&<button className="publish" onClick={()=>publish()}>Publicar cambios</button>}
+  <nav>{(['anuncios','pantallas','sucursales'] as const).map(s=><button key={s} className={section===s?'active':''} onClick={()=>setSection(s)}>{s==='anuncios'?'📣 Anuncios':s==='pantallas'?'📺 Pantallas':'🏬 Sucursales'}</button>)}</nav>
+ </div>
+}
+function Login(){const [email,setEmail]=useState('');const [password,setPassword]=useState('');const [err,setErr]=useState('');return <form className="login" onSubmit={async e=>{e.preventDefault();const {error}=await supabase!.auth.signInWithPassword({email,password});if(error)setErr('Correo o contraseña incorrectos.')}}><img src="/assets/logo-obs.png"/><h1>Cartelería OBS</h1><label>Correo<input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Contraseña<input type="password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>{err&&<p className="error">{err}</p>}<button className="primary">Entrar</button><small>Acceso solo para personal autorizado.</small></form>}
+
+function Ads({branches,ads,setAds,saveAd,publish,setMsg}:any){
+ const [editing,setEditing]=useState<Ad|null>(null);const [undo,setUndo]=useState<Ad|null>(null)
+ const move=async(i:number,d:number)=>{const prev=ads;const next=ads.map((a:Ad)=>({...a}));const j=i+d;if(j<0||j>=next.length)return;[next[i],next[j]]=[next[j],next[i]];next.forEach((a:Ad,k:number)=>a.sort_order=k);setAds(next);try{if(supabase)for(const a of next){const {error}=await supabase.from('ads').update({sort_order:a.sort_order}).eq('id',a.id);if(error)throw error}}catch(e:any){setAds(prev);setMsg(`No se pudo ordenar: ${e.message}`)}}
+ const remove=async(a:Ad)=>{try{if(supabase){const {error}=await supabase.from('ads').update({deleted_at:new Date().toISOString()}).eq('id',a.id);if(error)throw error}setAds(ads.filter((x:Ad)=>x.id!==a.id));setUndo(a)}catch(e:any){setMsg(`No se pudo borrar: ${e.message}`)}}
+ return <section><div className="title"><div><h1>Anuncios</h1><p>Sube, elige sucursales y publica.</p></div><button className="primary big" onClick={()=>setEditing(blankAd(branches,ads.length))}>+ Nuevo anuncio</button></div>
+ {editing&&<AdWizard ad={editing} ads={ads} branches={branches} close={()=>setEditing(null)} save={async(a:Ad)=>{try{await saveAd(a);setEditing(null);setMsg('Guardado como borrador. Da “Publicar cambios” para mandarlo a las TVs.')}catch(e:any){setMsg(e.message);throw e}}} saveAndPublish={async(a:Ad)=>{try{const next=await saveAd(a);const list=(ads.some((x:Ad)=>x.id===next.id)?ads.map((x:Ad)=>x.id===next.id?next:x):[...ads,next]).sort((x:Ad,y:Ad)=>x.sort_order-y.sort_order);setEditing(null);await publish(list)}catch(e:any){setMsg(e.message);throw e}}}/>}
+ <div className="list">{ads.map((a:Ad,i:number)=><article className="card" key={a.id} draggable onDragStart={e=>e.dataTransfer.setData('text/plain',String(i))} onDragOver={e=>e.preventDefault()} onDrop={e=>{const from=Number(e.dataTransfer.getData('text/plain'));move(from,i-from)}}>
+  <Thumb ad={a} branch={branches.find((b:Branch)=>a.branch_ids?.includes(b.id))||branches[0]}/><div className="grow"><b>{a.title||'Sin título'}</b><span className={`badge ${adState(a)}`}>{adState(a)}</span><small>{a.branch_ids?.length===branches.length?'Todas las sucursales':`${a.branch_ids?.length||0} sucursal(es)`} · {a.layout==='completa'?'Completa 1080×1920':'Con franja 1080×1560 + 360'}</small></div>
+  <div className="actions"><button onClick={()=>move(i,-1)}>↑</button><button onClick={()=>move(i,1)}>↓</button><button onClick={()=>setEditing(a)}>Editar</button><button onClick={async()=>{const copy={...a,id:uid(),title:a.title+' (copia)',sort_order:ads.length};await saveAd(copy)}}>Duplicar</button><button onClick={async()=>{try{await saveAd({...a,paused:!a.paused},undefined,{allowEmpty:true})}catch(e:any){setMsg(`No se pudo cambiar el estado: ${e.message}`)}}}>{a.paused?'Reanudar':'Pausar'}</button><button className="danger" onClick={()=>remove(a)}>Borrar</button></div></article>)}</div>
+ {undo&&<div className="undo">Anuncio borrado. <button onClick={async()=>{try{if(supabase){const {error}=await supabase.from('ads').update({deleted_at:null}).eq('id',undo.id);if(error)throw error}setAds([...ads,undo].sort((a:Ad,b:Ad)=>a.sort_order-b.sort_order));setUndo(null)}catch(e:any){setMsg(`No se pudo deshacer: ${e.message}`)}}}>Deshacer</button></div>}
+ </section>
+}
+const blankAd=(branches:Branch[],order:number):Ad=>({id:uid(),kind:'image',title:'',body:'',link_url:'',media_url:'',media_path:'',layout:'franja',design:designFromTemplate('tres'),duration_seconds:10,sort_order:order,paused:false,starts_on:null,ends_on:null,deleted_at:null,branch_ids:branches.map(b=>b.id)})
+function Thumb({ad,branch}:{ad:Ad,branch:Branch}){return <div className="thumbStage"><Stage><AdView ad={ad} branch={branch} onError={()=>{}}/></Stage></div>}
+function AdWizard({ad,ads,branches,close,save,saveAndPublish}:any){
+ const initial=ad.design?.zones?.length?ad:{...ad,design:designFromTemplate(ad.layout==='completa'?'completa':'franja')}
+ if(!ad.design&&ad.media_url)initial.design.zones[0]={...initial.design.zones[0],kind:ad.kind,media_url:ad.media_url,media_path:ad.media_path,title:ad.title,body:ad.body,link_url:ad.link_url}
+ const [a,setA]=useState<Ad>(initial);const [selected,setSelected]=useState(0);const [showMeasures,setShowMeasures]=useState(false);const [busy,setBusy]=useState('')
+ const [step,setStep]=useState<'diseno'|'publicar'>('diseno')
+ const [previewBranchId,setPreviewBranchId]=useState((initial.branch_ids||[])[0]||branches[0]?.id)
+ const [playing,setPlaying]=useState(false);const [cycleIndex,setCycleIndex]=useState(0)
+ const [past,setPast]=useState<Ad[]>([]);const [future,setFuture]=useState<Ad[]>([]);const skipHistory=useRef(false);const lastSnap=useRef(JSON.stringify(initial))
+ useEffect(()=>{if(skipHistory.current){skipHistory.current=false;lastSnap.current=JSON.stringify(a);return}const t=setTimeout(()=>{const snap=JSON.stringify(a);if(snap!==lastSnap.current){setPast(p=>[...p.slice(-49),JSON.parse(lastSnap.current)]);setFuture([]);lastSnap.current=snap}},700);return()=>clearTimeout(t)},[a])
+ const undo=()=>{if(!past.length)return;skipHistory.current=true;setFuture(f=>[a,...f]);setA(past[past.length-1]);setPast(past.slice(0,-1))}
+ const redo=()=>{if(!future.length)return;skipHistory.current=true;setPast(p=>[...p,a]);setA(future[0]);setFuture(future.slice(1))}
+ const zone=a.design!.zones[selected]||a.design!.zones[0]
+ const patchZone=(patch:Partial<Zone>,index=selected)=>setA(prev=>({...prev,design:{...prev.design!,zones:prev.design!.zones.map((z,i)=>i===index?{...z,...patch}:z)}}))
+ const setTemplate=(id:string)=>{setA(prev=>({...prev,layout:id==='completa'?'completa':'franja',design:designFromTemplate(id,prev.design)}));setSelected(0)}
+ const upload=async(f:File,index=selected)=>{const err=validateFile(f);if(err)return alert(err);setBusy('Subiendo archivo…');try{
+   const duration_seconds=f.type==='video/mp4'?await videoDuration(f):undefined
+   if(supabase){const path=`zonas/${uid()}-${f.name.replace(/[^\w.-]/g,'_')}`;const up=await supabase.storage.from('carteleria').upload(path,f);if(up.error)throw up.error;patchZone({kind:f.type==='video/mp4'?'video':'image',duration_seconds,media_path:path,media_url:supabase.storage.from('carteleria').getPublicUrl(path).data.publicUrl},index)}
+   else patchZone({kind:f.type==='video/mp4'?'video':'image',duration_seconds,media_url:URL.createObjectURL(f),media_path:''},index)
+   if(duration_seconds)setA(prev=>({...prev,duration_seconds:Math.max(duration_seconds,...(prev.design?.zones||[]).filter((z,i)=>i!==index&&z.kind==='video').map(z=>Number(z.duration_seconds||0)))}))
+ }catch(e:any){alert(e.message)}finally{setBusy('')}}
+ const branch=branches.find((b:Branch)=>b.id===previewBranchId)||branches[0]
+ const empty=emptyZones(a)
+ const cycleAds=useMemo(()=>{const list=(ads||[]).filter((x:Ad)=>!x.deleted_at&&!x.paused).map((x:Ad)=>x.id===a.id?a:x);if(!list.some((x:Ad)=>x.id===a.id))list.push(a);return list.sort((x:Ad,y:Ad)=>x.sort_order-y.sort_order)},[ads,a])
+ const cycleAd=cycleAds[cycleIndex%Math.max(1,cycleAds.length)]
+ useEffect(()=>{if(!playing||!cycleAd)return;const seconds=Math.max(1,longestVideoDuration(cycleAd)||Number(cycleAd.duration_seconds||10));const t=setTimeout(()=>setCycleIndex(i=>i+1),seconds*1000);return()=>clearTimeout(t)},[playing,cycleAd?.id,cycleIndex])
+ const canvasRef=useRef<HTMLDivElement>(null)
+ const prepared=()=>{const first=a.design!.zones.find(z=>['image','video','qr'].includes(z.kind));return{...a,kind:(first?.kind||'qr') as Ad['kind'],media_url:first?.media_url||'',media_path:first?.media_path||'',link_url:first?.link_url||a.link_url,duration_seconds:longestVideoDuration(a)||a.duration_seconds}}
+ const doSave=async()=>{if(empty.length)return alert(`Falta contenido en: ${empty.map(z=>z.name).join(', ')}.`);await save(prepared())}
+ const doPublish=async()=>{if(empty.length)return alert(`Falta contenido en: ${empty.map(z=>z.name).join(', ')}.`);if(!a.branch_ids?.length)return alert('Elige al menos una sucursal.');await saveAndPublish(prepared())}
+ return <div className="modal editorModal"><div className="sheet editorSheet3">
+  <div className="editorTop">
+   <button className="ghostBtn" onClick={close} aria-label="Cerrar">×</button>
+   <input className="editorName" value={a.title} onChange={e=>setA({...a,title:e.target.value})} placeholder="Nombre del anuncio"/>
+   <button onClick={undo} disabled={!past.length} title="Deshacer">↩ Deshacer</button>
+   <button onClick={redo} disabled={!future.length} title="Rehacer">↪ Rehacer</button>
+   <button onClick={()=>canvasRef.current?.requestFullscreen?.()}>Ver en pantalla completa</button>
+   <button disabled={!!busy||empty.length>0} onClick={doSave}>Guardar</button>
+   <button className="primary" onClick={()=>setStep(step==='diseno'?'publicar':'diseno')}>{step==='diseno'?'Publicar →':'← Volver al diseño'}</button>
+  </div>
+  {step==='diseno'?<div className="editorBody">
+   <aside className="editorLeft">
+    <h3>Plantillas</h3><div className="templateGrid">{TEMPLATES.map(t=><button key={t.id} className={a.design!.template===t.id?'template active':'template'} onClick={()=>setTemplate(t.id)}>
+      <span className="miniStage">{t.zones.map(([n,x,y,w,h],i)=><i key={i} style={{left:`${x/10.8}%`,top:`${y/19.2}%`,width:`${w/10.8}%`,height:`${h/19.2}%`}}/>)}</span><b>{t.name}</b><small>{t.zones.length} zona(s)</small></button>)}</div>
+    <h3>Zonas</h3><div className="zoneList vertical">{a.design!.zones.map((z,i)=><button key={z.id} className={i===selected?'active':''} onClick={()=>setSelected(i)}><b>{z.name}</b><small>{z.w}×{z.h} px · {z.kind==='empty'?'Vacía':z.kind}</small></button>)}</div>
+    <label className="check compact"><input type="checkbox" checked={showMeasures} onChange={e=>setShowMeasures(e.target.checked)}/> Ver guías y medidas</label>
+   </aside>
+   <div className="editorCenter">
+    <div className="canvasBox" ref={canvasRef}><div className="previewStage3"><Stage>
+     <AdView ad={playing&&cycleAd?cycleAd:a} branch={branch} onError={()=>{}}/>
+     {!playing&&a.design!.zones.map((z,i)=><button key={z.id} aria-label={`Zona ${z.name}`} className={`zoneHit3 ${showMeasures?'guides':''} ${i===selected?'selected':''}`} style={{left:z.x,top:z.y,width:z.w,height:z.h}} onClick={()=>setSelected(i)}
+       onDragOver={e=>{e.preventDefault();setSelected(i)}} onDrop={e=>{e.preventDefault();setSelected(i);const f=e.dataTransfer.files?.[0];if(f)upload(f,i)}}>
+       {showMeasures&&<span>{z.name} {z.w}×{z.h}</span>}</button>)}
+    </Stage></div></div>
+    <div className="canvasBar">
+     <label>Previsualizar sucursal<select value={previewBranchId} onChange={e=>setPreviewBranchId(e.target.value)}>{branches.map((b:Branch)=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+     <button className={playing?'danger':''} onClick={()=>{setPlaying(!playing);setCycleIndex(0)}}>{playing?'Detener ciclo':'▶ Reproducir ciclo'}</button>
+     {playing&&cycleAd&&<small>Anuncio {cycleIndex%cycleAds.length+1} de {cycleAds.length} · {cycleAd.title||'Sin título'} · {Math.max(1,longestVideoDuration(cycleAd)||Number(cycleAd.duration_seconds||10))} s</small>}
+     {!playing&&<small>Toca una zona o arrastra una imagen o video encima.</small>}
+    </div>
+   </div>
+   <aside className="editorRight">
+    <h3>{zone.name} · {zone.w}×{zone.h}</h3><p className="hint">Diseña esta zona a {zone.w}×{zone.h} px para que no se recorte.</p>
+    <div className="chips">{([['image','Imagen'],['video','Video'],['qr','QR'],['text','Texto'],['welcome','Bienvenida'],['live','Capa viva']] as [ZoneKind,string][]).filter(([k])=>allowedKinds(zone).includes(k)).map(([k,l])=><button key={k} className={zone.kind===k?'primary':''} onClick={()=>patchZone({kind:k})}>{l}</button>)}</div>
+    {(zone.kind==='image'||zone.kind==='video')&&<label className="uploadBox">Subir {zone.kind==='video'?'video MP4':'imagen'} para esta zona<input type="file" accept={zone.kind==='video'?'video/mp4':'image/jpeg,image/png,image/webp'} onChange={e=>{const f=e.target.files?.[0];if(f)upload(f)}}/></label>}
+    {busy&&<p>{busy}</p>}{zone.media_url&&<p className="hint">Archivo listo en esta zona.</p>}
+    {(zone.kind==='image'||zone.kind==='video')&&zone.media_url&&<><h4>Encuadre</h4><div className="chips">
+      <button className={(zone.fit||'contain')==='contain'?'primary':''} onClick={()=>patchZone({fit:'contain'})}>Ajustar</button>
+      <button className={zone.fit==='cover'?'primary':''} onClick={()=>patchZone({fit:'cover'})}>Rellenar</button></div>
+     <p className="hint">Ajustar muestra el archivo completo. Rellenar llena la zona y puede recortar bordes.</p>
+     {zone.fit==='cover'&&<label>Parte que se conserva<select value={zone.focus||'center'} onChange={e=>patchZone({focus:e.target.value})}>
+       <option value="center">Centro</option><option value="top">Arriba</option><option value="bottom">Abajo</option><option value="left">Izquierda</option><option value="right">Derecha</option></select></label>}</>}
+    {zone.kind==='video'&&zone.media_url&&<><h4>Audio del video</h4>
+     <label className="check"><input type="checkbox" checked={Boolean(zone.audio)} onChange={e=>patchZone({audio:e.target.checked,volume:zone.volume??0.7})}/> Reproducir con audio en la TV</label>
+     {zone.audio&&<label>Volumen {Math.round((zone.volume??0.7)*100)}%<input type="range" min="0" max="100" value={Math.round((zone.volume??0.7)*100)} onChange={e=>patchZone({volume:Number(e.target.value)/100})}/></label>}
+     <p className="hint">Apagado por defecto. El navegador solo deja sonar el audio después de tocar «Iniciar pantalla completa» en la TV; sin ese toque el video se ve en silencio.</p></>}
+    {(zone.kind==='qr'||zone.kind==='text')&&<><label>Título ({(zone.title||'').length}/{textLimits(zone).title})<input maxLength={textLimits(zone).title} value={zone.title||''} onChange={e=>patchZone({title:e.target.value})}/></label><label>Texto ({(zone.body||'').length}/{textLimits(zone).body})<textarea maxLength={textLimits(zone).body} value={zone.body||''} onChange={e=>patchZone({body:e.target.value})}/></label></>}
+    {zone.kind==='qr'&&<><div className="chips">{[['WhatsApp','Cotiza por WhatsApp','Escanea y mándanos tu lista.','https://wa.me/524434719644'],['Reseña Google','¿Te atendimos bien?','Escanea y déjanos tu reseña.',''],['Buzón','Tu opinión cuenta','Escanea y cuéntanos.',''],['Envío','Envío a domicilio','Escanea y pregunta por tu zona.','https://wa.me/524434719644'],['Red Azul','Red Azul OBS','Escanea y pregunta por tus puntos.','https://wa.me/524434719644']].map(t=><button key={t[0]} onClick={()=>patchZone({title:t[1],body:t[2],link_url:t[3]})}>{t[0]}</button>)}</div><label>Enlace del QR<input placeholder="https://…" value={zone.link_url||''} onChange={e=>patchZone({link_url:e.target.value})}/></label></>}
+    {zone.kind==='live'&&<LiveEditor value={{...defaultLive(),...(zone.live||{})}} onChange={live=>patchZone({live})}/>}
+    <button className="danger" onClick={()=>patchZone({kind:'empty',media_url:'',media_path:'',title:'',body:'',link_url:''})}>Limpiar zona</button>
+    {empty.length>0&&<p className="error">Falta contenido en: {empty.map(z=>z.name).join(', ')}. No se puede guardar vacío.</p>}
+   </aside>
+  </div>:<div className="publishStep">
+   <h2>Publicar</h2><p className="hint">Último paso: dónde, cuándo y cuánto tiempo se ve «{a.title||'Sin título'}».</p>
+   <h3>Sucursales</h3><label className="check"><input type="checkbox" checked={a.branch_ids?.length===branches.length} onChange={e=>setA({...a,branch_ids:e.target.checked?branches.map((b:Branch)=>b.id):[]})}/> Todas las sucursales</label>
+   <div className="grid">{branches.map((b:Branch)=><label className="check" key={b.id}><input type="checkbox" checked={a.branch_ids?.includes(b.id)} onChange={e=>setA({...a,branch_ids:e.target.checked?[...(a.branch_ids||[]),b.id]:(a.branch_ids||[]).filter(x=>x!==b.id)})}/>{b.name}</label>)}</div>
+   <h3>Fechas</h3><div className="grid"><label>Empieza<input type="date" value={a.starts_on||''} onChange={e=>setA({...a,starts_on:e.target.value||null})}/></label><label>Termina<input type="date" value={a.ends_on||''} onChange={e=>setA({...a,ends_on:e.target.value||null})}/></label></div>
+   <p className="hint">Sin fechas: desde hoy, sin fin. Al vencer se oculta solo.</p>
+   <h3>Duración</h3><label>Segundos en pantalla<input type="number" min="3" max="180" value={a.duration_seconds} onChange={e=>setA({...a,duration_seconds:Number(e.target.value)})}/></label>
+   {longestVideoDuration(a)>0&&<p className="hint">Hay video: se usa su duración completa ({longestVideoDuration(a)} s).</p>}
+   {empty.length>0&&<p className="error">Falta contenido en: {empty.map(z=>z.name).join(', ')}. Vuelve al diseño para completarlo.</p>}
+   <div className="row"><button onClick={()=>setStep('diseno')}>← Volver al diseño</button><button disabled={!!busy||empty.length>0} onClick={doSave}>Guardar borrador</button><button className="primary grow" disabled={!a.branch_ids?.length||!!busy||empty.length>0} onClick={doPublish}>Guardar y publicar cambios</button></div>
+  </div>}
+ </div></div>
+}
+
+
+async function videoDuration(f:File){return new Promise<number>((resolve,reject)=>{const v=document.createElement('video');v.preload='metadata';v.onloadedmetadata=()=>{URL.revokeObjectURL(v.src);resolve(Math.max(1,Math.round(v.duration)))};v.onerror=()=>reject(new Error('No se pudo leer el video. Debe ser MP4 H.264.'));v.src=URL.createObjectURL(f)})}
+
+function Screens({branches,screens,setScreens,published,setMsg,reload}:any){const [preview,setPreview]=useState<Screen|null>(null);const [code,setCode]=useState('');const [branch,setBranch]=useState(branches[0]?.id||'');const [name,setName]=useState('TV mostrador')
+ const connect=async()=>{if(!/^\d{6}$/.test(code))return setMsg('Escribe el código de 6 dígitos que muestra la TV.');if(supabase){const {error}=await supabase.rpc('claim_pairing',{p_code:code,p_branch_id:branch,p_name:name});if(error)return setMsg(error.message);await reload()}else setScreens([...screens,{id:uid(),branch_id:branch,name,rotation:0,last_seen_at:new Date().toISOString(),current_ad_title:'Bienvenida',reload_requested_at:null}]);setCode('');setMsg('TV conectada. En unos segundos arranca sola.')}
+ return <section><h1>Pantallas</h1><div className="panel"><h2>+ Conectar TV</h2><p>En la TV abre <b>/tv</b>. Te mostrará un código de 6 dígitos.</p><div className="grid"><label>Código<input inputMode="numeric" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))}/></label><label>Sucursal<select value={branch} onChange={e=>setBranch(e.target.value)}>{branches.map((b:Branch)=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label><label>Nombre<input value={name} onChange={e=>setName(e.target.value)}/></label></div><button className="primary big" onClick={connect}>Conectar TV</button></div>
+ <div className="list">{screens.map((s:Screen)=>{const online=s.last_seen_at&&Date.now()-new Date(s.last_seen_at).getTime()<180000;const b=branches.find((x:Branch)=>x.id===s.branch_id);return <article className="card" key={s.id}><span className={`dot ${online?'on':'off'}`}/><div className="grow"><b>{s.name} · {b?.name}</b><small>{online?'Conectada':'Desconectada'} · vista {s.last_seen_at?`hace ${Math.max(0,Math.round((Date.now()-new Date(s.last_seen_at).getTime())/60000))} min`:'nunca'} · mostrando {s.current_ad_title||'Bienvenida'}</small></div>
+ <select value={s.rotation} onChange={async e=>{const rotation=Number(e.target.value);const prev=screens;setScreens(screens.map((x:Screen)=>x.id===s.id?{...x,rotation}:x));try{if(supabase){const {error}=await supabase.from('screens').update({rotation}).eq('id',s.id);if(error)throw error}}catch(err:any){setScreens(prev);setMsg(`No se pudo girar: ${err.message}`)}}}><option value="0">0°</option><option value="90">90°</option><option value="270">270°</option></select>
+ <button onClick={()=>setPreview(s)}>Vista previa</button><button onClick={async()=>{try{if(supabase){const {error}=await supabase.from('screens').update({reload_requested_at:new Date().toISOString()}).eq('id',s.id);if(error)throw error}setMsg('Recarga enviada.')}catch(e:any){setMsg(`No se pudo recargar: ${e.message}`)}}}>Recargar</button>
+ <button className="danger" onClick={async()=>{if(!confirm('¿Desconectar esta TV? Tendrá que enlazarse otra vez.'))return;try{if(supabase){const {error}=await supabase.from('screens').delete().eq('id',s.id);if(error)throw error}setScreens(screens.filter((x:Screen)=>x.id!==s.id))}catch(e:any){setMsg(`No se pudo desconectar: ${e.message}`)}}}>Desconectar</button></article>})}</div>
+ {!screens.length&&<p className="empty">Todavía no hay TVs conectadas.</p>}{preview&&<ScreenPreview screen={preview} branch={branches.find((b:Branch)=>b.id===preview.branch_id)} items={published.filter((r:any)=>r.branch_id===preview.branch_id).sort((x:any,y:any)=>x.sort_order-y.sort_order).map((r:any)=>r.payload)} close={()=>setPreview(null)}/>}</section>
+}
+
+function ScreenPreview({screen,branch,items,close}:any){const [index,setIndex]=useState(0);const ad=items[index%Math.max(1,items.length)];useEffect(()=>{if(!ad)return;const t=setTimeout(()=>setIndex(i=>i+1),Math.max(1,Number(ad.duration_seconds||10))*1000);return()=>clearTimeout(t)},[ad?.id,index]);return <div className="modal"><div className="sheet"><button className="close" onClick={close}>×</button><h2>Vista previa · {screen.name}</h2><p className="hint">Contenido publicado de {branch?.name}. No crea códigos ni enlaza otra TV.</p><div className="screenPreviewStage"><Stage>{ad&&branch?<AdView ad={ad} branch={branch} onError={()=>setIndex(i=>i+1)}/>:branch?<Welcome branch={branch}/>:null}</Stage></div><p>{ad?`${index%items.length+1} de ${items.length} · ${ad.title||'Anuncio'}`:'Sin anuncios publicados: se muestra la bienvenida.'}</p></div></div>}
+function Branches({branches,setBranches,setMsg}:any){const [id,setId]=useState(branches[0]?.id);const b=branches.find((x:Branch)=>x.id===id)||branches[0];const [copyFields,setCopyFields]=useState<string[]>([]);const [copyTo,setCopyTo]=useState<string[]>([])
+ if(!b)return null;const set=(patch:Partial<Branch>)=>setBranches(branches.map((x:Branch)=>x.id===b.id?{...x,...patch}:x))
+ const save=async()=>{if(supabase){const {error}=await supabase.from('branches').update(b).eq('id',b.id);if(error)return setMsg(error.message)}setMsg('Datos guardados.')}
+ const copy=async()=>{const fields=copyFields.filter(f=>String((b as any)[f]||'').trim());if(!fields.length||!copyTo.length)return setMsg('Elige datos con contenido y sucursales destino. Nunca se copia vacío.');if(!confirm(`Copiar ${fields.join(', ')} a ${copyTo.length} sucursal(es)?`))return;try{if(supabase)for(const id of copyTo){const {error}=await supabase.from('branches').update(Object.fromEntries(fields.map(f=>[f,(b as any)[f]]))).eq('id',id);if(error)throw error}setBranches(branches.map((x:Branch)=>copyTo.includes(x.id)?{...x,...Object.fromEntries(fields.map(f=>[f,(b as any)[f]]))}:x));setMsg('Datos copiados solo donde elegiste.')}catch(e:any){setMsg(`No se pudieron copiar los datos: ${e.message}`)}}
+ const days:[string,string][]=[['mon','Lunes'],['tue','Martes'],['wed','Miércoles'],['thu','Jueves'],['fri','Viernes'],['sat','Sábado'],['sun','Domingo']]
+ return <section><h1>Sucursales</h1><label>Elige sucursal<select value={b.id} onChange={e=>setId(e.target.value)}>{branches.map((x:Branch)=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+ <div className="panel grid"><label>Nombre<input value={b.name} onChange={e=>set({name:e.target.value})}/></label><label>Dirección<input value={b.address} onChange={e=>set({address:e.target.value})}/></label><label>Teléfono<input value={b.phone} onChange={e=>set({phone:e.target.value})}/></label><label>WhatsApp<input value={b.whatsapp} onChange={e=>set({whatsapp:e.target.value})}/></label><label>Enlace de Maps<input value={b.maps_url} onChange={e=>set({maps_url:e.target.value})}/></label><label>Foto de la sucursal<input type="file" accept="image/*" onChange={async e=>{const f=e.target.files?.[0];if(!f)return;try{if(supabase){const path=`sucursales/${b.slug}-${Date.now()}`;const up=await supabase.storage.from('carteleria').upload(path,f,{upsert:true});if(up.error)throw up.error;set({photo_url:supabase.storage.from('carteleria').getPublicUrl(path).data.publicUrl});setMsg('Foto subida. Da “Guardar sucursal” para conservarla.')}else set({photo_url:URL.createObjectURL(f)})}catch(err:any){setMsg(`No se pudo subir la foto: ${err.message}`)}}}/></label></div>
+ <div className="panel"><h2>Horario</h2>{days.map(([k,label])=><div className="hours" key={k}><b>{label}</b>{[0,1].map(i=><span key={i}><input type="time" value={b.hours[k]?.[i]?.[0]||''} onChange={e=>{const hours=structuredClone(b.hours);hours[k]=hours[k]||[];hours[k][i]=[e.target.value,hours[k][i]?.[1]||''];set({hours})}}/>–<input type="time" value={b.hours[k]?.[i]?.[1]||''} onChange={e=>{const hours=structuredClone(b.hours);hours[k]=hours[k]||[];hours[k][i]=[hours[k][i]?.[0]||'',e.target.value];set({hours})}}/></span>)}</div>)}
+ <label>Días festivos o cierres, uno por línea AAAA-MM-DD<textarea value={(b.closures||[]).join('\n')} onChange={e=>set({closures:e.target.value.split('\n').map(x=>x.trim()).filter(Boolean)})}/></label><button className="primary big" onClick={save}>Guardar sucursal</button></div>
+ <div className="panel"><h2>Copiar datos a otras sucursales</h2><p>Elige qué campos y a cuáles. Lo vacío nunca sobrescribe.</p><div className="chips">{[['whatsapp','WhatsApp'],['phone','Teléfono'],['maps_url','Maps'],['photo_url','Foto']].map(([f,l])=><label className="check" key={f}><input type="checkbox" checked={copyFields.includes(f)} onChange={e=>setCopyFields(e.target.checked?[...copyFields,f]:copyFields.filter(x=>x!==f))}/>{l}</label>)}</div>
+ <div className="grid">{branches.filter((x:Branch)=>x.id!==b.id).map((x:Branch)=><label className="check" key={x.id}><input type="checkbox" checked={copyTo.includes(x.id)} onChange={e=>setCopyTo(e.target.checked?[...copyTo,x.id]:copyTo.filter(y=>y!==x.id))}/>{x.name}</label>)}</div><button onClick={copy}>Revisar y copiar</button></div></section>
+}
+
+function LiveEditor({value,onChange}:{value:LiveConfig,onChange:(v:LiveConfig)=>void}){
+ const set=(patch:Partial<LiveConfig>)=>onChange({...value,...patch})
+ const items:[keyof LiveConfig,string][]=[['logo','Logo OBS'],['branch','Sucursal'],['time','Hora'],['date','Fecha'],['open','Abierto / cerrado'],['countdown','Cuenta regresiva'],['notice','Aviso editable'],['whatsapp','WhatsApp de la sucursal'],['redazul','Red Azul'],['weather','Clima (por configurar)']]
+ return <div className="liveEditor"><h4>Zona viva · elige qué se ve</h4><p className="hint">Hora, fecha y abierto/cerrado salen solos de la sucursal. Los datos rotan sin cambiar el tamaño.</p>
+ <div className="grid">{items.map(([k,l])=><label className="check" key={k}><input type="checkbox" checked={Boolean(value[k])} onChange={e=>set({[k]:e.target.checked} as Partial<LiveConfig>)}/>{l}</label>)}</div>
+ {value.countdown&&<div className="grid"><label>Texto cuenta regresiva<input value={value.countdown_label} onChange={e=>set({countdown_label:e.target.value})}/></label><label>Fecha<input type="date" value={value.countdown_date} onChange={e=>set({countdown_date:e.target.value})}/></label></div>}
+ {value.notice&&<label>Aviso<input value={value.notice_text} onChange={e=>set({notice_text:e.target.value})}/></label>}
+ {value.redazul&&<label>Texto Red Azul<input value={value.redazul_text} onChange={e=>set({redazul_text:e.target.value})}/></label>}
+ {value.weather&&<p className="hint">Clima por configurar con fuente comercial. No se usa Open-Meteo. En pantalla se muestra “Clima por configurar” hasta conectar la fuente.</p>}
+ </div>
+}
+function LiveView({zone,branch}:{zone:Zone,branch:Branch}){
+ const cfg={...defaultLive(),...(zone.live||{})};const [now,setNow]=useState(new Date());const [tick,setTick]=useState(0)
+ useEffect(()=>{const t=setInterval(()=>setNow(new Date()),1000);const r=setInterval(()=>setTick(x=>x+1),6500);return()=>{clearInterval(t);clearInterval(r)}},[])
+ const s=openState(branch)
+ const hora=new Intl.DateTimeFormat('es-MX',{timeZone:'America/Mexico_City',hour:'numeric',minute:'2-digit'}).format(now)
+ const hm=hora.match(/^(.*?)(\s*[ap]\.\s*m\.)$/i);const horaMain=(hm?hm[1]:hora).trim();const horaSuffix=hm?hm[2].trim():''
+ const fechaRaw=new Intl.DateTimeFormat('es-MX',{timeZone:'America/Mexico_City',weekday:'long',day:'numeric',month:'long'}).format(now)
+ const fecha=(fechaRaw.charAt(0).toUpperCase()+fechaRaw.slice(1)).replace(', ','\n')
+ const days=cfg.countdown_date?Math.max(0,Math.ceil((new Date(cfg.countdown_date+'T08:00:00-06:00').getTime()-now.getTime())/86400000)):0
+ type LiveDatum={label:string,value:string}
+ const extras=[
+  cfg.notice&&cfg.notice_text?{label:'Aviso',value:cfg.notice_text}:null,
+  cfg.whatsapp&&branch.whatsapp?{label:'WhatsApp',value:branch.whatsapp}:null,
+  cfg.redazul&&cfg.redazul_text?{label:'Red Azul',value:cfg.redazul_text}:null,
+  cfg.countdown?{label:cfg.countdown_label||'Cuenta regresiva',value:`Faltan ${days} días`}:null,
+  cfg.weather?{label:'Clima',value:'Por configurar'}:null
+ ].filter(Boolean) as LiveDatum[]
+ const [statusMain,...statusRest]=s.label.split(' ');const statusDetail=statusRest.join(' ')
+ const L=livePremium(zone.w,zone.h)
+ const status=cfg.open?<div className="lv2Status"><i className={s.open?'on':'off'} style={{width:Math.round(L.statusSize*.36),height:Math.round(L.statusSize*.36),marginTop:Math.round(L.statusSize*.3)}}/><div><b style={{fontSize:L.statusSize}}>{statusMain}</b>{statusDetail&&<small style={{fontSize:L.detailSize}}>{statusDetail}</small>}</div></div>:null
+ const timeBlock=cfg.time?<div className="lv2Time" style={{fontSize:L.timeSize}}>{horaMain}{horaSuffix&&<em style={{fontSize:L.suffixSize}}>{horaSuffix}</em>}</div>:null
+ if(L.mode==='fila'){
+  const secondary=[cfg.date?{label:'Hoy',value:fecha.replace('\n',' ')}:null,cfg.branch?{label:'Sucursal',value:branch.name}:null,...extras].filter(Boolean) as LiveDatum[]
+  const dato=secondary.length?secondary[tick%secondary.length]:null
+  const secSize=dato?fitWrappedFontSize(dato.value,L.centerW-8,L.datoSize,1,22,600):L.datoSize
+  return <footer className="lv2 lv2Fila" style={{padding:`0 ${L.pad}px`,gridTemplateColumns:`${cfg.logo?L.logoW+'px ':''}minmax(0,1fr)${cfg.open?` ${L.statusW}px`:''}`,columnGap:L.gap}}>
+   {cfg.logo&&<img className="lv2Logo" src="/assets/logo-obs.png" alt="OBS" style={{width:L.logoW}}/>}
+   <div className="lv2Center">
+    {cfg.time?<><small className="lv2Eyebrow" style={{fontSize:L.eyebrowSize}}>Hora local</small>{timeBlock}
+     {dato&&<div className="lv2Secondary" key={`${dato.label}-${dato.value}`}><small className="lv2Eyebrow" style={{fontSize:L.eyebrowSize}}>{dato.label}</small><span style={{fontSize:secSize}}>{dato.value}</span></div>}
+    </>:dato&&<><small className="lv2Eyebrow" style={{fontSize:L.eyebrowSize}}>{dato.label}</small><div className="lv2Dato" key={`${dato.label}-${dato.value}`} style={{fontSize:fitWrappedFontSize(dato.value,L.centerW,64,2,26)}}>{dato.value}</div></>}
+   </div>
+   {status}
+  </footer>
+ }
+ const dato=extras.length?extras[tick%extras.length]:null
+ const datoSize=dato?fitWrappedFontSize(dato.value,L.availW,L.datoSize,2,24,600):L.datoSize
+ return <section className="lv2 lv2Stack" style={{padding:L.pad,gap:L.gap}}>
+  {(cfg.logo||cfg.branch)&&<div className="lv2Top">
+   {cfg.logo&&<img className="lv2Logo" src="/assets/logo-obs.png" alt="OBS" style={{width:L.logoW}}/>}
+   {cfg.branch&&<div className="lv2Branch" style={{fontSize:L.branchSize}}>Sucursal {branch.name}</div>}
+  </div>}
+  {(cfg.time||cfg.date)&&<div className="lv2Main">
+   {timeBlock}
+   {cfg.date&&<div className="lv2Fecha" style={{fontSize:L.dateSize}}>{fecha}</div>}
+  </div>}
+  {(cfg.open||dato)&&<div className="lv2Bottom">
+   {status}
+   {dato&&<div className="lv2DatoStack" key={`${dato.label}-${dato.value}`}><small className="lv2Eyebrow" style={{fontSize:L.eyebrowSize}}>{dato.label}</small><span style={{fontSize:datoSize}}>{dato.value}</span></div>}
+  </div>}
+ </section>
+}
+
+function mediaUrlsOf(program:any):string[]{const urls:string[]=['/assets/logo-obs.png'];if(program?.branch?.photo_url)urls.push(program.branch.photo_url);for(const ad of program?.items||[]){if(ad.media_url)urls.push(ad.media_url);for(const z of ad.design?.zones||[])if(z.media_url)urls.push(z.media_url)}return [...new Set(urls)]}
+async function cacheProgramMedia(program:any){const urls=mediaUrlsOf(program);try{const reg=await navigator.serviceWorker?.ready;const sw=reg?.active||navigator.serviceWorker?.controller;if(!sw)return;await Promise.race([new Promise<void>(resolve=>{const ch=new MessageChannel();ch.port1.onmessage=()=>resolve();sw.postMessage({type:'CACHE_MEDIA',urls},[ch.port2])}),new Promise<void>(r=>setTimeout(r,20000))])}catch{/* sin SW se reproduce en línea */}}
+function TV(){
+ const [pair,setPair]=useState<any>(null);const [pairErr,setPairErr]=useState('')
+ const [program,setProgram]=useState<any>(()=>{try{return JSON.parse(localStorage.getItem('obs_tv_program')||'null')}catch{return null}})
+ const [index,setIndex]=useState(0);const [isFs,setIsFs]=useState(Boolean(document.fullscreenElement));const [audioUnlocked,setAudioUnlocked]=useState(false)
+ const timer=useRef<any>(null);const fsBtn=useRef<HTMLButtonElement>(null);const seenReload=useRef<string|null>(null);const programRef=useRef<any>(program)
+ const token=()=>localStorage.getItem('obs_tv_credential')||''
+ const createPair=useCallback(async()=>{if(!supabase)return;setPairErr('');try{const {data,error}=await supabase.rpc('tv_create_pairing');if(error||!/^\d{6}$/.test(data?.code||'')){setPair(null);setPairErr(error?.message||'No se recibió un código válido. Revisa internet y la migración Etapa 1 en Supabase.');return}setPair(data)}catch{setPair(null);setPairErr('Sin internet. Revisa la conexión y toca Reintentar.')}},[])
+ const applyProgram=useCallback(async(data:any)=>{
+   const changed=JSON.stringify(data?.items||[])!==JSON.stringify(programRef.current?.items||[])
+   if(changed)await cacheProgramMedia(data);else void cacheProgramMedia(data)
+   programRef.current=data;setProgram(data)
+   try{localStorage.setItem('obs_tv_program',JSON.stringify(data));localStorage.setItem('obs_tv_program_at',new Date().toISOString())}catch{/* almacenamiento lleno: sigue en memoria */}
+ },[])
+ const load=useCallback(async()=>{if(!supabase){applyProgram({branch:demoBranches[0],items:demoAds,screen:{rotation:0}});return}const t=token();if(!t)return;try{const {data,error}=await supabase.rpc('tv_get_program',{p_token:t});if(error||!data?.status)return;if(data.status==='invalid'){localStorage.removeItem('obs_tv_credential');localStorage.removeItem('obs_tv_program');programRef.current=null;setProgram(null);createPair();return}if(data.status!=='ok')return
+   if(data.screen?.reload_requested_at&&seenReload.current!==data.screen.reload_requested_at){seenReload.current=data.screen.reload_requested_at;setIndex(0)}
+   await applyProgram(data)}catch{return}},[createPair,applyProgram])
+ const requestWake=useCallback(()=>{(navigator as any).wakeLock?.request('screen').then((lock:any)=>{lock?.addEventListener?.('release',()=>{if(document.visibilityState==='visible')requestWake()})}).catch(()=>{})},[])
+ useEffect(()=>{requestWake()
+  const onVis=()=>{if(document.visibilityState==='visible'){requestWake();load()}}
+  const onFs=()=>{setIsFs(Boolean(document.fullscreenElement));if(document.fullscreenElement)requestWake()}
+  document.addEventListener('visibilitychange',onVis);document.addEventListener('fullscreenchange',onFs)
+  if(supabase&&!token())createPair()
+  load();const poll=setInterval(load,60000);let ch:any;if(supabase)ch=supabase.channel('tv').on('postgres_changes',{event:'*',schema:'public',table:'published_items'},load).on('postgres_changes',{event:'*',schema:'public',table:'publications'},load).subscribe()
+  return()=>{clearInterval(poll);document.removeEventListener('visibilitychange',onVis);document.removeEventListener('fullscreenchange',onFs);if(ch)supabase?.removeChannel(ch)}},[load,createPair,requestWake])
+ useEffect(()=>{if(!isFs)fsBtn.current?.focus()},[isFs,pair,program])
+ useEffect(()=>{if(!supabase||!pair?.secret||token())return;const t=setInterval(async()=>{try{const {data,error}=await supabase!.rpc('tv_poll_pairing',{p_secret:pair.secret});if(error)return;if(data?.device_token){localStorage.setItem('obs_tv_credential',data.device_token);setPair(null);load()}if(data?.status==='expired'||data?.status==='invalid')createPair()}catch{return}},3000);return()=>clearInterval(t)},[pair,load,createPair])
+ const items:Ad[]=program?.items||[];const branch:Branch=program?.branch||demoBranches[0]
+ const ad=items.length?items[index%items.length]:undefined;const nextAd=items.length>1?items[(index+1)%items.length]:undefined
+ useEffect(()=>{setIndex(0)},[JSON.stringify(items.map(x=>x.id))])
+ useEffect(()=>{if(!ad)return;const seconds=Math.max(1,longestVideoDuration(ad)||Number(ad.duration_seconds||10));timer.current=setTimeout(()=>setIndex(i=>i+1),seconds*1000);if(supabase&&token())supabase.rpc('tv_heartbeat',{p_token:token(),p_current_title:ad.title||'Anuncio'});return()=>clearTimeout(timer.current)},[ad?.id,index])
+ useEffect(()=>{const t=setInterval(()=>{if(supabase&&token())supabase.rpc('tv_heartbeat',{p_token:token(),p_current_title:ad?.title||'Bienvenida'})},60000);return()=>clearInterval(t)},[ad?.title])
+ const startFs=async()=>{setAudioUnlocked(true);requestWake();try{await document.documentElement.requestFullscreen()}catch{/* algunas TVs no dan pantalla completa: se sigue reproduciendo */}}
+ const fsOverlay=!isFs&&<div className="fsOverlay"><img src="/assets/logo-obs.png" alt="OBS"/><button ref={fsBtn} autoFocus className="fsStart" onClick={startFs}>Iniciar pantalla completa</button><p>Presiona OK en el control remoto</p></div>
+ if(supabase&&!token())return <main className="pairing"><img src="/assets/logo-obs.png"/><h1>Conectar esta pantalla</h1><p>En el panel entra a <b>Pantallas → Conectar TV</b> y escribe este código:</p>{pair?.code?<div className="codeDigits">{String(pair.code).split('').map((d:string,i:number)=><span key={i}>{d}</span>)}</div>:<div className="codeWait">{pairErr?'No se pudo generar el código':'Generando código…'}</div>}{pairErr&&<><p className="pairError">{pairErr}</p><button className="primary big" onClick={createPair}>Reintentar</button></>}<p>Caduca en 15 minutos. Al enlazarla arrancará sola cada vez que se encienda.</p>{fsOverlay}</main>
+ const rotation=program?.screen?.rotation||0
+ return <main className={`tv${isFs?' isFs':''}`}>
+  <div className="stageWrap"><div className={`tvStageBox ${rotation===90||rotation===270?'rotated':''}`} style={{transform:`rotate(${rotation}deg)`}}><Stage>
+   {!ad?<Welcome branch={branch}/>:<div key={`${ad.id}-${index}`} className="tvFade"><AdView ad={ad} branch={branch} audioUnlocked={audioUnlocked} onError={()=>setIndex(i=>i+1)}/></div>}
+   {nextAd&&<div className="tvPreload" aria-hidden="true"><AdView ad={nextAd} branch={branch} preloadOnly onError={()=>{}}/></div>}
+  </Stage></div></div>
+  {fsOverlay}
+ </main>
+}
+function Welcome({branch,size='completa'}:{branch:Branch,size?:string}){const s=openState(branch);return <section className={`welcome size-${size}`}><div className="welcomeGlow"/><div className="welcomeInner">{branch.photo_url&&<img className="branchPhoto" src={branch.photo_url}/>}<img className="logo" src="/assets/logo-obs.png"/><h1>Bienvenido a OBS {branch.name}</h1><p>Pinturas Osel · Sika · Panel Rey</p>{branch.address&&<p>{branch.address}</p>}<div className="pills"><span>{s.label}</span>{branch.whatsapp&&<span>WhatsApp {branch.whatsapp}</span>}</div><small>{timeLabel()}</small></div></section>}
+function ZoneView({zone,branch,onError,audioUnlocked=false,preloadOnly=false}:{zone:Zone,branch:Branch,onError:()=>void,audioUnlocked?:boolean,preloadOnly?:boolean}){
+ const videoRef=useRef<HTMLVideoElement>(null);useEffect(()=>{const v=videoRef.current;if(!v)return;v.volume=Math.min(1,Math.max(0,zone.volume??0.7));v.muted=preloadOnly||!zone.audio||!audioUnlocked;if(!preloadOnly)v.play().catch(()=>{v.muted=true;v.play().catch(()=>{})})},[zone.audio,zone.volume,audioUnlocked,preloadOnly,zone.media_url])
+ const [qr,setQr]=useState('');useEffect(()=>{if(zone.kind==='qr'&&zone.link_url)QRCode.toDataURL(zone.link_url,{width:720,margin:2}).then(setQr).catch(()=>setQr(''))},[zone.kind,zone.link_url])
+ const s=openState(branch)
+ let inner:any
+ if(zone.kind==='image'&&zone.media_url)inner=<div className="zoneMediaWrap"><img className="zoneMediaBackdrop" aria-hidden="true" src={zone.media_url}/><img className="zoneMedia" style={{objectFit:zone.fit||'contain',objectPosition:zone.focus||'center'}} src={zone.media_url} onError={onError}/></div>
+ else if(zone.kind==='video'&&zone.media_url)inner=<div className="zoneMediaWrap"><video ref={videoRef} className="zoneMedia" style={{objectFit:zone.fit||'contain',objectPosition:zone.focus||'center'}} src={zone.media_url} autoPlay={!preloadOnly} muted playsInline loop preload="auto" onError={onError}/></div>
+ else if(zone.kind==='qr'&&zone.title&&zone.link_url)inner=<section className={`zoneQr size-${zoneClass(zone)}${zone.w<=600?' narrow':''}${zone.h>=900?' tall':''}`}><img className="zoneLogo" src="/assets/logo-obs.png"/><h1>{zone.title||'Escanea'}</h1>{zone.body&&<p>{zone.body}</p>}{qr?<img className="zoneQrImg" src={qr}/>:<b>Enlace QR por configurar</b>}</section>
+ else if(zone.kind==='text'&&(zone.title||zone.body))inner=<section className={`zoneText size-${zoneClass(zone)}${zone.w<=600?' narrow':''}${zone.h>=900?' tall':''}`}><img className="zoneLogo" src="/assets/logo-obs.png"/><h1>{zone.title}</h1>{zone.body&&<p>{zone.body}</p>}</section>
+ else if(zone.kind==='welcome')inner=<Welcome branch={branch} size={zoneClass(zone)}/>
+ else if(zone.kind==='live')inner=<LiveView zone={zone} branch={branch}/>
+ else inner=<Welcome branch={branch} size={zoneClass(zone)}/>
+ return <div className={`zone size-${zoneClass(zone)}`} style={{left:zone.x,top:zone.y,width:zone.w,height:zone.h}}>{inner}</div>
+}
+function AdView({ad,branch,onError,audioUnlocked=false,preloadOnly=false}:{ad:Ad,branch:Branch,onError:()=>void,audioUnlocked?:boolean,preloadOnly?:boolean}){
+ if(ad.design?.zones?.length)return <div className="designStage">{ad.design.zones.map(z=><ZoneView key={z.id} zone={z} branch={branch} onError={onError} audioUnlocked={audioUnlocked} preloadOnly={preloadOnly}/>)}</div>
+ const main:Zone={id:'main',name:'Contenido',x:0,y:0,w:1080,h:ad.layout==='completa'?1920:1560,kind:ad.kind,title:ad.title,body:ad.body,link_url:ad.link_url,media_url:ad.media_url,media_path:ad.media_path}
+ return <div className="designStage"><ZoneView zone={main} branch={branch} onError={onError} audioUnlocked={audioUnlocked} preloadOnly={preloadOnly}/>{ad.layout!=='completa'&&<ZoneView zone={{id:'franja',name:'Franja OBS',x:0,y:1560,w:1080,h:360,kind:'live'}} branch={branch} onError={onError}/>}</div>
+}
+function Stage({children}:{children:any}){
+ const ref=useRef<HTMLDivElement>(null);const [scale,setScale]=useState(.3)
+ useEffect(()=>{const el=ref.current;if(!el)return;const update=()=>setScale(Math.min(el.clientWidth/1080,el.clientHeight/1920));update();const ro=new ResizeObserver(update);ro.observe(el);return()=>ro.disconnect()},[])
+ return <div ref={ref} className="stageScaler"><div className="obsStage" style={{transform:`translate(-50%,-50%) scale(${scale})`}}>{children}</div></div>
+}
+
+function StageTest(){
+ const branch={...demoBranches[10],name:'San Miguel de Allende',address:'Dirección muy larga de sucursal para probar que nunca se desborda ni se encima con otros textos',whatsapp:'443 471 9644'}
+ const kinds:ZoneKind[]=['text','qr','welcome','live','image']
+ return <main className="stageTest">{TEMPLATES.map(t=>kinds.map(kind=>{
+  const design=designFromTemplate(t.id);design.zones=design.zones.map(z=>{const allowed=allowedKinds(z).includes(kind);return{...z,kind:allowed?kind:(zoneClass(z)==='franja'?'live':'text'),title:'Cotiza tu material completo para obra y remodelación hoy',body:'Escanea, mándanos tu lista completa y te cotizamos exacto por WhatsApp en tu sucursal más cercana.',link_url:'https://wa.me/524434719644',media_url:kind==='image'?'/assets/logo-obs.png':'',live:{...defaultLive(),notice:true,notice_text:'Pregunta por envío a domicilio y Red Azul en esta sucursal',countdown:true,weather:true}}})
+  const ad:Ad={id:t.id+kind,kind:'qr',title:'Prueba',body:'',link_url:'',media_url:'',media_path:'',layout:'franja',design,duration_seconds:10,sort_order:0,paused:false,starts_on:null,ends_on:null,deleted_at:null,branch_ids:[branch.id]}
+  return <section key={t.id+kind} data-case={`${t.id}-${kind}`}><h2>{t.name} · {kind}</h2><div className="stageTestBox"><Stage><AdView ad={ad} branch={branch} onError={()=>{}}/></Stage></div></section>
+ }))}</main>
+}
