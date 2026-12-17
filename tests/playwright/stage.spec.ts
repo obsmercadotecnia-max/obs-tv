@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test'
 test('Stage plantillas y contenidos sin desborde ni encime',async({page})=>{
  await page.goto('/?stage-test=1');await page.waitForSelector('[data-case]');await page.waitForTimeout(1200)
- const cases=await page.locator('[data-case]').count();expect(cases).toBe(40)
+ const cases=await page.locator('[data-case]').count();expect(cases).toBe(80)
  const problems=await page.evaluate(()=>{
   const out:string[]=[]
   document.querySelectorAll('[data-case]').forEach(sec=>{

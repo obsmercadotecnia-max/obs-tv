@@ -421,3 +421,118 @@ video::-webkit-media-controls,video::-webkit-media-controls-enclosure,video::-we
 .tvResetBtn:focus-visible{outline:6px solid #35B6FF;outline-offset:4px}
 .tv.compat .tvFade{animation:none}
 .tv.compat .tvLayer{transition:none}
+
+/* Etapa 5 · Diseño premium OBS 1.8.0
+   Panel: claridad Linear/Stripe. Pantallas: aire Apple, foco Nike, sobriedad Porsche.
+   Solo presentación: no cambia ciclo, video, enlace, rotación ni publicación. */
+:root{--obs-navy:#0A1E4A;--obs-blue:#0066FF;--obs-sky:#35B6FF;--obs-ink:#0A1E4A;--obs-muted:#5B6B86;--obs-line:rgba(10,30,74,.12);--obs-soft:#F5F8FC;--obs-danger:#B42318;--obs-radius:16px;--obs-shadow:0 1px 2px rgba(10,30,74,.04),0 12px 32px rgba(10,30,74,.06)}
+html{background:#fff}body{background:linear-gradient(180deg,#fff 0,#F7FAFE 420px,#F5F8FC 100%);color:var(--obs-ink);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+button,input,select,textarea{font-family:Montserrat,Arial,sans-serif}
+button{min-height:45px;border:1px solid var(--obs-line);border-radius:12px;background:#fff;color:var(--obs-navy);padding:11px 16px;font-weight:700;letter-spacing:-.01em;box-shadow:none;transition:background-color .2s ease,border-color .2s ease,color .2s ease,transform .2s ease,box-shadow .2s ease}
+button:hover:not(:disabled){transform:translateY(-1px);border-color:rgba(0,102,255,.38);box-shadow:0 8px 20px rgba(10,30,74,.08)}
+button:active:not(:disabled){transform:translateY(0)}
+button:disabled{opacity:.42;cursor:not-allowed;box-shadow:none}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid rgba(53,182,255,.72);outline-offset:3px}
+.primary{background:var(--obs-blue);border-color:var(--obs-blue);color:#fff;box-shadow:0 8px 22px rgba(0,102,255,.22)}
+.primary:hover:not(:disabled){background:#0057DB;border-color:#0057DB;color:#fff}
+.big{min-height:52px;padding:14px 22px;font-size:16px;border-radius:14px}
+.danger{color:var(--obs-danger)}.danger:hover:not(:disabled){border-color:rgba(180,35,24,.4);background:#FFF7F6}
+.obsIcon{width:20px;height:20px;flex:none;vertical-align:-4px}
+button .obsIcon{margin-right:7px}.iconBtn{width:44px;padding:0;display:inline-grid;place-items:center}.iconBtn .obsIcon{margin:0}
+.app{max-width:1120px;padding:0 24px 128px}
+.app header{top:12px;margin-top:12px;padding:14px 18px;background:rgba(255,255,255,.9);border:1px solid var(--obs-line);border-radius:18px;box-shadow:var(--obs-shadow);backdrop-filter:blur(18px) saturate(1.25)}
+.app header img{width:132px;max-height:52px;object-fit:contain}
+.brandText b{font-size:17px;letter-spacing:-.025em}.app header small{margin-top:2px;color:var(--obs-muted);font-size:12px;font-weight:600}
+main{padding-top:40px}.sectionPage{animation:etapa5In .24s ease both}
+.eyebrow{margin:0 0 8px;color:var(--obs-blue);font-size:12px;font-weight:800;letter-spacing:.18em;text-transform:uppercase}
+h1{margin:0;font-size:clamp(36px,5vw,54px);line-height:1;letter-spacing:-.045em}h2{letter-spacing:-.03em}h3{letter-spacing:-.02em}
+.title{align-items:flex-end;margin-bottom:28px}.title p,.sectionLead{margin:12px 0 0;color:var(--obs-muted);font-size:17px;line-height:1.5}
+.panel,.card{background:#fff;border:1px solid var(--obs-line);border-radius:var(--obs-radius);box-shadow:var(--obs-shadow)}
+.panel{padding:28px;margin:20px 0}.list{gap:14px}.card{padding:18px;gap:20px;transition:border-color .2s ease,box-shadow .2s ease,transform .2s ease}
+.card:hover{border-color:rgba(0,102,255,.28);box-shadow:0 2px 4px rgba(10,30,74,.04),0 18px 42px rgba(10,30,74,.09);transform:translateY(-1px)}
+.card .grow>b{font-size:18px;letter-spacing:-.025em}.card small{color:var(--obs-muted);line-height:1.45}
+.thumbStage{border:1px solid var(--obs-line);border-radius:12px;background:#fff;box-shadow:0 8px 22px rgba(10,30,74,.08)}
+.badge{margin-left:10px;padding:5px 10px;border:1px solid rgba(0,102,255,.18);background:#EEF5FF;color:#0057DB;font-size:12px;font-weight:800;letter-spacing:.01em}
+.badge.Pausado,.badge.Vencido{border-color:rgba(180,35,24,.18);background:#FFF4F2;color:var(--obs-danger)}
+.badge.Programado{border-color:rgba(181,71,8,.2);background:#FFFAEB;color:#93370D}
+.actions{gap:8px}.actions button{min-height:45px;padding:10px 13px}
+label{font-size:14px;letter-spacing:-.01em}input,select,textarea{min-height:48px;margin-top:8px;padding:12px 14px;border:1px solid rgba(10,30,74,.18);border-radius:12px;background:#fff;transition:border-color .2s ease,box-shadow .2s ease}
+input:hover,select:hover,textarea:hover{border-color:rgba(0,102,255,.42)}input:focus,select:focus,textarea:focus{border-color:var(--obs-blue);box-shadow:0 0 0 4px rgba(0,102,255,.12);outline:0}
+.check{background:#F8FAFD;border:1px solid var(--obs-line);border-radius:12px;transition:border-color .2s ease,background-color .2s ease}
+.check:hover{border-color:rgba(0,102,255,.34);background:#F2F7FF}.check input{accent-color:var(--obs-blue)}
+nav{gap:4px;padding:6px;background:rgba(255,255,255,.94);border:1px solid var(--obs-line);border-radius:18px;box-shadow:0 18px 48px rgba(10,30,74,.16);backdrop-filter:blur(18px) saturate(1.25)}
+nav button{display:flex;align-items:center;justify-content:center;gap:8px;min-width:148px;color:var(--obs-muted);border:0;border-radius:13px;padding:12px 18px}
+nav button .obsIcon{margin:0}nav button:hover:not(:disabled){color:var(--obs-navy);box-shadow:none;transform:none;background:#F2F7FF}
+nav button.active{background:var(--obs-navy);color:#fff;box-shadow:0 8px 20px rgba(10,30,74,.2)}
+.publish{right:max(24px,calc((100vw - 1120px)/2 + 24px));bottom:96px;background:var(--obs-blue);border-radius:14px;padding:16px 24px;font-size:16px;box-shadow:0 16px 36px rgba(0,102,255,.3)}
+.toast,.undo{display:flex;align-items:center;gap:16px;background:var(--obs-navy);border:1px solid rgba(255,255,255,.14);border-radius:14px;box-shadow:0 18px 44px rgba(10,30,74,.24);animation:etapa5Toast .24s ease both}
+.toast.isSuccess{border-left:5px solid var(--obs-sky)}.toast.isError{border-left:5px solid #FF8A7A}.undo button{background:#fff}
+.emptyState{padding:56px 28px;text-align:center;background:#fff;border:1px dashed rgba(10,30,74,.22);border-radius:18px;color:var(--obs-muted)}
+.emptyState b{display:block;color:var(--obs-navy);font-size:22px;letter-spacing:-.03em}.emptyState p{margin:10px auto 0;max-width:520px;line-height:1.55}
+.stateError{padding:14px 16px;border:1px solid rgba(180,35,24,.2);border-radius:12px;background:#FFF4F2;font-weight:700}
+.loadingState{display:grid;justify-items:center;gap:16px}.skeletonLine{width:240px;height:14px;border-radius:999px;background:linear-gradient(90deg,#E8EEF7,#F7FAFE,#E8EEF7);background-size:200% 100%;animation:etapa5Skeleton 1.4s ease-in-out infinite}.skeletonLine.wide{width:320px;height:22px}
+.loginShell{min-height:100vh;display:grid;place-items:center;padding:28px;background:radial-gradient(circle at 82% 12%,rgba(53,182,255,.22),transparent 34%),linear-gradient(145deg,#fff 0 58%,#EAF3FF 58% 100%)}
+.login{width:min(460px,100%);margin:0;padding:42px;border:1px solid var(--obs-line);border-radius:24px;box-shadow:0 28px 80px rgba(10,30,74,.14);text-align:left}
+.login img{width:220px;max-width:72%}.login h1{font-size:46px}.loginLead{margin:12px 0 26px;color:var(--obs-muted);line-height:1.55}.login button{width:100%;min-height:54px;margin-top:10px}.login small{display:block;margin-top:18px;color:var(--obs-muted);text-align:center}
+.center{border:1px solid var(--obs-line);border-radius:24px;box-shadow:var(--obs-shadow)}
+.modal{background:rgba(4,15,40,.58);backdrop-filter:blur(10px)}.sheet{border:1px solid var(--obs-line);border-radius:22px;box-shadow:0 30px 90px rgba(4,15,40,.28);animation:etapa5Sheet .24s ease both}
+.close{display:grid;place-items:center;padding:0}.close .obsIcon{margin:0}
+.sheet.editorSheet3{border-radius:22px;box-shadow:0 30px 90px rgba(4,15,40,.3)}
+.editorTop{gap:8px;padding:14px 16px;background:rgba(255,255,255,.96);border-bottom:1px solid var(--obs-line)}
+.editorTop .ghostBtn{display:grid;place-items:center;border-radius:12px}.editorTop .ghostBtn .obsIcon{margin:0}
+.editorName{min-height:48px;border-color:transparent;background:#F7FAFE;font-size:17px}.editorName:focus{background:#fff}
+.editorLeft,.editorRight{background:#fff}.editorLeft{border-right:1px solid var(--obs-line)}.editorRight{border-left:1px solid var(--obs-line)}
+.editorLeft h3,.editorRight h3{margin:24px 0 12px;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--obs-muted)}
+.editorCenter{background:radial-gradient(circle,rgba(10,30,74,.11) 1px,transparent 1px) 0 0/24px 24px,#EDF2F8}
+.canvasBox{padding:28px}.previewStage3{border:1px solid rgba(10,30,74,.18);border-radius:18px;box-shadow:0 30px 80px rgba(10,30,74,.22)}
+.canvasBar{padding:12px 16px;border-top:1px solid var(--obs-line);background:rgba(255,255,255,.96)}
+.template{border-radius:14px;background:#fff}.template:hover{border-color:rgba(0,102,255,.4)}.template.active{border-color:var(--obs-blue);background:#EEF5FF;box-shadow:0 0 0 3px rgba(0,102,255,.14);outline:0}
+.miniStage{border:1px solid rgba(10,30,74,.24);border-radius:8px;box-shadow:0 8px 18px rgba(10,30,74,.1)}.miniStage i{border-color:rgba(0,102,255,.42);background:#DCEAFF}
+.zoneList button{border-radius:12px}.zoneList button.active{background:var(--obs-navy);border-color:var(--obs-navy);outline:0;box-shadow:0 8px 20px rgba(10,30,74,.18)}
+.obsStage .zoneHit3.selected{outline:5px solid var(--obs-blue);outline-offset:-5px;background:rgba(0,102,255,.06)}
+.obsStage .zoneHit3.guides{border:3px dashed rgba(0,102,255,.58)}
+.uploadBox{border:1.5px dashed rgba(0,102,255,.48);background:#F7FAFE;border-radius:16px;padding:26px 18px;transition:background-color .2s ease,border-color .2s ease}
+.uploadBox:hover{background:#EEF5FF;border-color:var(--obs-blue)}.uploadBox input{border:0;padding:10px 0 0;min-height:44px}
+.uploadProgress{padding:16px;border:1px solid var(--obs-line);border-radius:14px;background:#F8FAFD}.uploadProgress progress{accent-color:var(--obs-blue)}
+.liveEditor{border:1px solid var(--obs-line);border-radius:16px;background:#F8FAFD}
+.publishStep{max-width:900px;padding:40px 28px}.publishStep h2{font-size:42px;margin-bottom:8px}.publishStep h3{margin-top:34px}
+.tvUrlBox{background:#F7FAFE;border:1px solid var(--obs-line);border-radius:14px;padding:16px}.tvUrlBox code{font-size:16px;letter-spacing:-.01em}
+.dot{width:12px;height:12px;background:#C4CEDD;box-shadow:0 0 0 5px #EEF2F7}.dot.on{background:var(--obs-blue);box-shadow:0 0 0 5px #E6F0FF}
+.hours{padding:10px 0;border-bottom:1px solid var(--obs-line)}.hours:last-of-type{border-bottom:0}
+/* Pantallas: blanco editorial, un acento, sin brillos ni rebotes */
+.obsStage .welcome,.obsStage .zoneText,.obsStage .zoneQr,.obsStage .zoneEmpty{background:#fff;animation:none}
+.welcomeGlow{display:none}.welcomeInner>*{animation:etapa5Screen .6s ease both}
+.obsStage .welcome h1,.obsStage .zoneText h1,.obsStage .zoneQr h1{letter-spacing:-.04em}
+.obsStage .zoneQrImg{border:1px solid var(--obs-line);box-shadow:0 24px 64px rgba(10,30,74,.12)}
+.pills span{box-shadow:none;animation:none}
+.obsStage .wc2Pills span,.obsStage .lv2Status i{box-shadow:none}
+.obsStage .designStage{animation:none}
+.pairing{background:radial-gradient(circle at 84% 8%,rgba(53,182,255,.28),transparent 34%),linear-gradient(150deg,#071638,var(--obs-navy) 58%,#0D2F73)}
+.pairing h1{letter-spacing:-.04em}.codeDigits span{border-radius:22px;box-shadow:0 24px 64px rgba(0,0,0,.24)}
+.fsOverlay{background:rgba(7,22,56,.94);backdrop-filter:blur(14px)}
+.fsStart{background:var(--obs-blue);box-shadow:0 20px 52px rgba(0,102,255,.34);transition:transform .2s ease,background-color .2s ease}
+.fsStart:hover{background:#0057DB;transform:translateY(-2px)}
+.tvStatusPill{background:rgba(10,30,74,.9);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(12px);box-shadow:0 12px 32px rgba(0,0,0,.2)}
+.diagnostic{background:#F7FAFE}.diagnostic article{background:#fff;border:1px solid var(--obs-line);border-radius:18px;box-shadow:var(--obs-shadow)}
+@keyframes etapa5In{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes etapa5Toast{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes etapa5Sheet{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes etapa5Screen{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes etapa5Skeleton{from{background-position:100% 0}to{background-position:-100% 0}}
+@media(max-width:760px){.app{padding:0 14px 124px}.app header{top:8px;margin-top:8px;padding:12px}.app header img{width:104px}main{padding-top:28px}.title{align-items:flex-start}.title .big{width:100%}.panel{padding:20px}.card{padding:16px}.actions{width:100%}nav{width:calc(100% - 16px)}nav button{min-width:0;padding:12px 6px;font-size:14px}.publish{right:14px;bottom:92px}.login{padding:30px 24px}.canvasBox{padding:14px}}
+@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}button:hover,.card:hover,.fsStart:hover{transform:none}}
+.tv.compat .welcomeInner>*,.tv.compat .lv2Secondary,.tv.compat .lv2DatoStack{animation:none!important}
+.tv.compat .fsOverlay,.tv.compat .tvStatusPill{backdrop-filter:none}
+
+.title .eyebrow,.sectionPage>.eyebrow{color:var(--obs-blue)}
+.editorName{min-width:150px}
+/* Etapa 5 · QR y bienvenida siempre dentro de su zona, también en franjas */
+.obsStage .zoneQr>*{min-height:0;flex-shrink:1}
+.obsStage .zoneQr .zoneLogo{max-width:100%;max-height:18%;object-fit:contain}
+.obsStage .zoneQr .zoneQrImg{max-width:100%;max-height:52%;object-fit:contain;flex-shrink:1}
+.obsStage .zoneQr.size-franja,.obsStage .zoneQr.size-cuarto{overflow:hidden}
+.obsStage .wc2 small,.obsStage .welcome small{max-width:100%;overflow:hidden}
+.obsStage .wc2>*{min-height:0;min-width:0}
+.obsStage .wc2 .wc2Date{max-height:100%;overflow:hidden}
+
+.editorTop button{padding:10px 12px}.editorName{min-width:130px}
