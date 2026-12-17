@@ -6,9 +6,9 @@ test('logo carga en panel, TV y diagnóstico; TV muestra versión y dos capas',a
  page.on('response',r=>{if(r.request().resourceType()==='image'&&r.status()>=400)failed.push(`${r.status()} ${r.url()}`)})
  await page.goto('/')
  await expect(page.locator('header img')).toBeVisible()
- expect(await page.locator('header img').evaluate((i:HTMLImageElement)=>i.naturalWidth)).toBeGreaterThan(0)
+ expect(await page.locator('header img').evaluate((i:HTMLImageElement)=>[i.naturalWidth,i.naturalHeight])).toEqual([1200,417])
  await page.goto('/tv')
- await expect(page.locator('[data-tv-version]')).toContainText('v1.7.7')
+ await expect(page.locator('[data-tv-version]')).toContainText('v1.7.8')
  await expect(page.locator('[data-tv-layer]')).toHaveCount(2)
  expect(await page.locator('.fsOverlay img').evaluate((i:HTMLImageElement)=>i.naturalWidth)).toBeGreaterThan(0)
  await page.goto('/tv?diagnostico=1')
@@ -31,7 +31,7 @@ test('Service Worker v7 sirve rangos de video en streaming',async({page})=>{
   return {status:res.status,range:res.headers.get('content-range'),length:buf.byteLength,caches:await caches.keys()}
  })
  expect(result.status).toBe(206);expect(result.length).toBe(100);expect(result.range).toMatch(/^bytes 100-199\//)
- expect(result.caches.some((c:string)=>c.includes('v12-video-fluido'))).toBeTruthy()
+ expect(result.caches.some((c:string)=>c.includes('v13-logo-grande'))).toBeTruthy()
 })
 
 test('subir video lo convierte, crea póster y la miniatura no reproduce video',async({page})=>{
