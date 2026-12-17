@@ -8,7 +8,7 @@ test('logo carga en panel, TV y diagnóstico; TV muestra versión y dos capas',a
  await expect(page.locator('header img')).toBeVisible()
  expect(await page.locator('header img').evaluate((i:HTMLImageElement)=>i.naturalWidth)).toBeGreaterThan(0)
  await page.goto('/tv')
- await expect(page.locator('[data-tv-version]')).toContainText('v1.7.4')
+ await expect(page.locator('[data-tv-version]')).toContainText('v1.7.5')
  await expect(page.locator('[data-tv-layer]')).toHaveCount(2)
  expect(await page.locator('.fsOverlay img').evaluate((i:HTMLImageElement)=>i.naturalWidth)).toBeGreaterThan(0)
  await page.goto('/tv?diagnostico=1')
@@ -31,7 +31,7 @@ test('Service Worker v7 sirve rangos de video en streaming',async({page})=>{
   return {status:res.status,range:res.headers.get('content-range'),length:buf.byteLength,caches:await caches.keys()}
  })
  expect(result.status).toBe(206);expect(result.length).toBe(100);expect(result.range).toMatch(/^bytes 100-199\//)
- expect(result.caches.some((c:string)=>c.includes('v9-enlace-tv'))).toBeTruthy()
+ expect(result.caches.some((c:string)=>c.includes('v10-roku-compat'))).toBeTruthy()
 })
 
 test('subir video lo convierte, crea póster y la miniatura no reproduce video',async({page})=>{
@@ -97,4 +97,23 @@ test('loop no recrea el elemento video y las dos capas TV tienen fundido',async(
  const layers=await page.evaluate(()=>[...document.querySelectorAll('[data-tv-layer]')].map(el=>{const s=getComputedStyle(el);return {opacity:s.opacity,transition:s.transitionDuration}}))
  expect(layers.map(x=>x.opacity).sort()).toEqual(['0','1'])
  expect(layers.every(x=>x.transition.includes('0.6s'))).toBeTruthy()
+})
+
+test('TVs débiles (Roku/Tizen/webOS/Fire TV) entran en modo ligero sin sucursal demo',async({browser})=>{
+ const uas=[
+  'Mozilla/5.0 (Roku; Philips 32PFL) AppleWebKit/537.36 Chrome/120 Safari/537.36',
+  'Mozilla/5.0 (SMART-TV; Linux; Tizen 7.0) AppleWebKit/537.36 SamsungBrowser/4.0',
+  'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 LG Browser',
+  'Mozilla/5.0 (Linux; Android 11; AFTKA) AppleWebKit/537.36 Silk/120',
+  'Mozilla/5.0 (Linux; Android TV 12; Chromecast) AppleWebKit/537.36 Chrome/120',
+ ]
+ for(const userAgent of uas){
+  const ctx=await browser.newContext({userAgent,viewport:{width:1920,height:1080}})
+  const page=await ctx.newPage()
+  await page.goto('/tv?compat=1')
+  await expect(page.locator('[data-tv-version]')).toContainText('modo ligero')
+  await expect(page.locator('[data-tv-layer]')).toHaveCount(1)
+  await expect(page.locator('body')).not.toContainText('Bienvenido a OBS Lázaro Cárdenas')
+  await ctx.close()
+ }
 })

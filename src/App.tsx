@@ -4,12 +4,13 @@ import {fitFontSize,fitWrappedFontSize,livePremium,welcomePremium} from './fit'
 import {Ad,Branch,LiveConfig,Screen,Zone,ZoneKind,defaultLive,TEMPLATES,designFromTemplate,BRANCH_SEED,adState,configured,defaultHours,draftSignature,emptyZones,longestVideoDuration,mxDate,openState,publishedSignature,supabase,timeLabel,validateFile,zoneClass,allowedKinds,textLimits,liveLayout,adSize,designSize,Orientation,APP_VERSION,SW_VERSION,LOGO_URL,DIAGNOSTIC_VIDEO_URL,TV_URL,MAX_VIDEO_SECONDS} from './lib'
 import {prepareImageForZone,prepareVideoForTv} from './media'
 import {browserStorage,pollPairingOnce,readStoredPairing,safeStorageRead,safeStorageRemove,storePairing,TV_CREDENTIAL_KEY,TV_PAIRING_KEY} from './pairing'
+import {isCompatTv,currentTvFeatures} from './compat'
 
 const demoBranches:Branch[]=BRANCH_SEED.map(([slug,name],i)=>({id:`demo-${i}`,slug,name,address:'',phone:'',whatsapp:'443 471 9644',maps_url:'',photo_url:'',hours:defaultHours(),closures:[]}))
 let demoAds:Ad[]=[{id:'demo-welcome',kind:'qr',title:'Cotiza por WhatsApp',body:'Escanea y mándanos tu lista de material.',link_url:'https://wa.me/524434719644',media_url:'',media_path:'',layout:'franja',design:designFromTemplate('franja'),duration_seconds:10,sort_order:0,paused:false,starts_on:null,ends_on:null,deleted_at:null,branch_ids:demoBranches.map(b=>b.id)}]
 demoAds[0].design!.zones[0]={...demoAds[0].design!.zones[0],kind:'qr',title:demoAds[0].title,body:demoAds[0].body,link_url:demoAds[0].link_url}
 let demoScreens:Screen[]=[]
-const uid=()=>crypto.randomUUID()
+const uid=()=>{try{return crypto.randomUUID()}catch{return 'id-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10)}}
 
 export default function App(){const q=new URLSearchParams(location.search);if(q.has('stage-test'))return <StageTest/>;if(q.get('diagnostico')==='1')return <Diagnostic/>;return (/(^|\/)tv(\/|$)/.test(location.pathname)||location.hash.startsWith('#/tv'))?<TV/>:<Panel/>}
 
@@ -180,10 +181,11 @@ function AdWizard({ad,ads,branches,close,save,saveAndPublish}:any){
 }
 
 
-function Screens({branches,screens,setScreens,published,setMsg,reload}:any){const [preview,setPreview]=useState<Screen|null>(null);const [code,setCode]=useState('');const [branch,setBranch]=useState(branches[0]?.id||'');const [name,setName]=useState('TV mostrador')
- const connect=async()=>{if(!/^\d{6}$/.test(code))return setMsg('Escribe el código de 6 dígitos que muestra la TV.');if(supabase){const {error}=await supabase.rpc('claim_pairing',{p_code:code,p_branch_id:branch,p_name:name});if(error)return setMsg(error.message);await reload()}else setScreens([...screens,{id:uid(),branch_id:branch,name,rotation:0,last_seen_at:new Date().toISOString(),current_ad_title:'Bienvenida',reload_requested_at:null}]);setCode('');setMsg('Código aceptado. La TV debe cambiar sola en unos segundos; si no, no cierres esa pantalla.')}
- return <section><h1>Pantallas</h1><div className="panel"><h2>+ Conectar TV</h2><p>En la TV abre esta dirección completa. Te mostrará un código de 6 dígitos.</p><div className="tvUrlBox"><code>{TV_URL()}</code><button onClick={async()=>{try{await navigator.clipboard.writeText(TV_URL());setMsg('Dirección de TV copiada.')}catch{setMsg('No se pudo copiar; escribe la dirección tal como se ve.')}}}>Copiar dirección</button></div><div className="grid"><label>Código<input inputMode="numeric" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))}/></label><label>Sucursal<select value={branch} onChange={e=>setBranch(e.target.value)}>{branches.map((b:Branch)=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label><label>Nombre<input value={name} onChange={e=>setName(e.target.value)}/></label></div><button className="primary big" onClick={connect}>Conectar TV</button></div>
+function Screens({branches,screens,setScreens,published,setMsg,reload}:any){const [preview,setPreview]=useState<Screen|null>(null);const [code,setCode]=useState('');const [branch,setBranch]=useState('');const [name,setName]=useState('TV mostrador')
+ const connect=async()=>{if(!/^\d{6}$/.test(code))return setMsg('Escribe el código de 6 dígitos que muestra la TV.');if(!branch)return setMsg('Elige la sucursal de esta TV antes de conectarla.');if(supabase){const {error}=await supabase.rpc('claim_pairing',{p_code:code,p_branch_id:branch,p_name:name});if(error)return setMsg(error.message);await reload()}else setScreens([...screens,{id:uid(),branch_id:branch,name,rotation:0,last_seen_at:new Date().toISOString(),current_ad_title:'Bienvenida',reload_requested_at:null}]);setCode('');setMsg('Código aceptado. La TV debe cambiar sola en unos segundos; si no, no cierres esa pantalla.')}
+ return <section><h1>Pantallas</h1><div className="panel"><h2>+ Conectar TV</h2><p>En la TV abre esta dirección completa. Te mostrará un código de 6 dígitos.</p><div className="tvUrlBox"><code>{TV_URL()}</code><button onClick={async()=>{try{await navigator.clipboard.writeText(TV_URL());setMsg('Dirección de TV copiada.')}catch{setMsg('No se pudo copiar; escribe la dirección tal como se ve.')}}}>Copiar dirección</button></div><div className="grid"><label>Código<input inputMode="numeric" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))}/></label><label>Sucursal<select value={branch} onChange={e=>setBranch(e.target.value)}><option value="">Elige sucursal…</option>{branches.map((b:Branch)=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label><label>Nombre<input value={name} onChange={e=>setName(e.target.value)}/></label></div><button className="primary big" onClick={connect}>Conectar TV</button></div>
  <div className="list">{screens.map((s:Screen)=>{const online=Boolean(s.last_seen_at&&Date.now()-new Date(s.last_seen_at).getTime()<180000);const waitingConfirm=!s.last_seen_at||s.current_ad_title==='Esperando confirmación de la TV';const b=branches.find((x:Branch)=>x.id===s.branch_id);return <article className="card" key={s.id}><span className={`dot ${online?'on':'off'}`}/><div className="grow"><b>{s.name} · {b?.name}</b><small>{waitingConfirm?'Esperando confirmación de la TV':online?'Conectada':'Desconectada'} · vista {s.last_seen_at?`hace ${Math.max(0,Math.round((Date.now()-new Date(s.last_seen_at).getTime())/60000))} min`:'nunca'} · mostrando {(s.current_ad_title||'Bienvenida').split(' · Video:')[0]}{(s.current_ad_title||'').includes(' · Video:')&&<span className="playbackStatus"> · Video: {(s.current_ad_title||'').split(' · Video:')[1]}</span>}</small></div>
+ <select aria-label="Sucursal de esta TV" value={s.branch_id} onChange={async e=>{const branch_id=e.target.value;const prev=screens;setScreens(screens.map((x:Screen)=>x.id===s.id?{...x,branch_id}:x));try{if(supabase){const {error}=await supabase.from('screens').update({branch_id,reload_requested_at:new Date().toISOString()}).eq('id',s.id);if(error)throw error}setMsg('Sucursal cambiada. La TV la toma en su siguiente sondeo (menos de 1 minuto).')}catch(err:any){setScreens(prev);setMsg(`No se pudo cambiar la sucursal: ${err.message}`)}}}>{branches.map((b:Branch)=><option key={b.id} value={b.id}>{b.name}</option>)}</select>
  <select value={s.rotation} onChange={async e=>{const rotation=Number(e.target.value);const prev=screens;setScreens(screens.map((x:Screen)=>x.id===s.id?{...x,rotation}:x));try{if(supabase){const {error}=await supabase.from('screens').update({rotation}).eq('id',s.id);if(error)throw error}}catch(err:any){setScreens(prev);setMsg(`No se pudo girar: ${err.message}`)}}}><option value="0">Automático · vertical 90° / horizontal 0°</option><option value="90">90° fijo · vertical</option><option value="270">270° fijo · vertical</option></select>
  <button onClick={()=>setPreview(s)}>Vista previa</button><button onClick={async()=>{try{if(supabase){const {error}=await supabase.from('screens').update({reload_requested_at:new Date().toISOString()}).eq('id',s.id);if(error)throw error}setMsg('Recarga enviada.')}catch(e:any){setMsg(`No se pudo recargar: ${e.message}`)}}}>Recargar</button>
  <button className="danger" onClick={async()=>{if(!confirm('¿Desconectar esta TV? Tendrá que enlazarse otra vez.'))return;try{if(supabase){const {error}=await supabase.from('screens').delete().eq('id',s.id);if(error)throw error}setScreens(screens.filter((x:Screen)=>x.id!==s.id))}catch(e:any){setMsg(`No se pudo desconectar: ${e.message}`)}}}>Desconectar</button></article>})}</div>
@@ -284,8 +286,8 @@ async function cacheOneMedia(url:string):Promise<boolean>{
   const reg=await navigator.serviceWorker?.ready;const sw=reg?.active||navigator.serviceWorker?.controller
   if(sw)return await Promise.race([
    new Promise<boolean>(resolve=>{const ch=new MessageChannel();ch.port1.onmessage=e=>resolve(Boolean(e.data?.ok)&&!e.data?.failed?.length);sw.postMessage({type:'CACHE_MEDIA',urls:[url]},[ch.port2])}),
-   new Promise<boolean>(r=>setTimeout(()=>r(false),180000))])
-  const res=await fetch(url,{cache:'force-cache'});if(!res.ok||res.status===206)return false;await res.blob();return true
+   new Promise<boolean>(r=>setTimeout(()=>r(false),30000))])
+  return false // sin SW no se descarga el archivo entero a memoria: se reproduce en línea
  }catch{return false}
 }
 async function downloadProgramComplete(data:any):Promise<boolean>{
@@ -327,6 +329,7 @@ function Diagnostic(){
   <section className="diagGrid">
    <article><h2>Pantalla y navegador</h2><p><b>Ventana:</b> {innerWidth}×{innerHeight}</p><p><b>Pantalla:</b> {screen.width}×{screen.height}</p><p><b>devicePixelRatio:</b> {devicePixelRatio}</p><p><b>Orientación:</b> {screen.orientation?.type||'no reporta'}</p><p className="diagUa">{navigator.userAgent}</p></article>
    <article><h2>Formatos de video</h2>{(info.formats||[]).map((f:any)=><p key={f.name}><b>{f.name}:</b> canPlayType {f.canPlay} · MSE {f.mse?'sí':'no'}</p>)}</article>
+   <article><h2>Compatibilidad</h2><p><b>Modo:</b> {isCompatTv()?'Ligero (TV débil/Roku)':'Completo'}</p><p><b>Service Worker:</b> {currentTvFeatures().serviceWorker?'sí':'no'} · <b>Pantalla completa:</b> {currentTvFeatures().fullscreen?'sí':'no'}</p><p><b>Enlace guardado:</b> {safeStorageRead(browserStorage(),TV_CREDENTIAL_KEY)?'sí':'no'} · <b>Programa guardado:</b> {(()=>{try{return JSON.parse(localStorage.getItem('obs_tv_program')||'null')?.branch?.name||'ninguno'}catch{return 'ninguno'}})()}</p><p>Si muestra otra sucursal, abre <b>/tv?reset=1</b> y enlaza de nuevo eligiendo la sucursal correcta.</p></article>
    <article><h2>Caché</h2><p><b>Uso:</b> {mb(info.storage?.usage)}</p><p><b>Cuota:</b> {mb(info.storage?.quota)}</p><p><b>Cachés:</b> {(info.caches||[]).join(', ')||'ninguna'}</p><p><b>En línea:</b> {navigator.onLine?'sí':'no'}</p></article>
    <article className="sharpness"><h2>Patrón de nitidez</h2><div className="sharpLines"/><p className="sharpTiny">OBS 1234567890 · texto pequeño 12px</p><p className="sharpMid">OBS Soluciones · Pinturas Osel · Sika · Panel Rey</p><p className="sharpBig">NÍTIDO 1080×1920</p></article>
   </section>
@@ -341,8 +344,11 @@ function Diagnostic(){
  </main>
 }
 function TV(){
- const [pair,setPair]=useState<any>(()=>readStoredPairing(browserStorage()));const [pairErr,setPairErr]=useState('');const [pairStatus,setPairStatus]=useState('');const [credential,setCredential]=useState(()=>safeStorageRead(browserStorage(),TV_CREDENTIAL_KEY));const [credentialPersisted,setCredentialPersisted]=useState(true)
- const [program,setProgram]=useState<any>(()=>{try{return JSON.parse(localStorage.getItem('obs_tv_program')||'null')}catch{return null}})
+ const compat=isCompatTv()
+ const resetRequested=new URLSearchParams(location.search).get('reset')==='1'
+ const [pair,setPair]=useState<any>(()=>resetRequested?null:readStoredPairing(browserStorage()));const [pairErr,setPairErr]=useState('');const [pairStatus,setPairStatus]=useState('');const [credential,setCredential]=useState(()=>resetRequested?'':safeStorageRead(browserStorage(),TV_CREDENTIAL_KEY));const [credentialPersisted,setCredentialPersisted]=useState(true)
+ const [syncStatus,setSyncStatus]=useState('Conectando con el panel…');const [lastSync,setLastSync]=useState('')
+ const [program,setProgram]=useState<any>(()=>{if(resetRequested)return null;try{return JSON.parse(localStorage.getItem('obs_tv_program')||'null')}catch{return null}})
  const [isFs,setIsFs]=useState(Boolean(document.fullscreenElement));const [audioUnlocked,setAudioUnlocked]=useState(false);const [playSignal,setPlaySignal]=useState(0);const [playbackStatus,setPlaybackStatus]=useState('');const [welcomeUntil,setWelcomeUntil]=useState(0)
  type Slot={key:number,index:number,ready:boolean}
  const [slots,setSlots]=useState<Slot[]>([{key:0,index:0,ready:false},{key:1,index:1,ready:false}])
@@ -356,29 +362,36 @@ function TV(){
    if(programRef.current&&programSignature(programRef.current)===sig){programRef.current=data;setProgram(data);return}
    if(applyingRef.current===sig)return
    applyingRef.current=sig
-   // Un contenido nuevo entra SOLO cuando todos sus archivos bajaron
-   // completos. Mientras tanto sigue el anterior, sin negro ni blanco.
-   const complete=!supabase||await downloadProgramComplete(data)
+   // En TVs capaces el contenido nuevo entra cuando sus archivos bajaron
+   // completos. PERO si cambió la sucursal, no hay programa previo o es una
+   // TV débil (Roku y similares), se aplica al instante: esperar descargas
+   // dejaba la pantalla atorada en la sucursal anterior (Lázaro Cárdenas).
+   const branchChanged=!programRef.current||programRef.current.branch?.id!==data.branch?.id
+   if(supabase&&!compat&&!branchChanged){
+     const complete=await Promise.race([downloadProgramComplete(data),new Promise<boolean>(r=>setTimeout(()=>r(false),60000))])
+     if(applyingRef.current!==sig)return
+     if(!complete){applyingRef.current='';setSyncStatus('Descargando contenido nuevo… sigue el anterior');return}
+   }else if(supabase){void downloadProgramComplete(data).catch(()=>false)}
    if(applyingRef.current!==sig)return
    applyingRef.current=''
-   if(!complete)return
    programRef.current=data;setProgram(data)
    try{localStorage.setItem('obs_tv_program',JSON.stringify(data));localStorage.setItem('obs_tv_program_at',new Date().toISOString())}catch{/* sigue en memoria */}
  },[])
- const load=useCallback(async(overrideToken='')=>{if(!supabase){applyProgram({branch:demoBranches[0],items:demoAds,screen:{rotation:0}});return}const t=overrideToken||token();if(!t)return;try{const {data,error}=await supabase.rpc('tv_get_program',{p_token:t});if(error||!data?.status)return;if(data.status==='invalid'){credentialRef.current='';setCredential('');safeStorageRemove(browserStorage(),TV_CREDENTIAL_KEY);safeStorageRemove(browserStorage(),TV_PAIRING_KEY);try{localStorage.removeItem('obs_tv_program')}catch{}programRef.current=null;setProgram(null);createPair(true);return}if(data.status!=='ok')return
+ const load=useCallback(async(overrideToken='')=>{if(!supabase){applyProgram({branch:demoBranches[0],items:demoAds,screen:{rotation:0}});return}const t=overrideToken||token();if(!t){setSyncStatus('Sin enlace: esperando código');return}try{const rpc=supabase.rpc('tv_get_program',{p_token:t});const {data,error}=await Promise.race([rpc,new Promise<any>(r=>setTimeout(()=>r({data:null,error:{message:'El panel tardó demasiado en responder'}}),15000))]);if(error||!data?.status){setSyncStatus(`Sin conexión con el panel${error?.message?': '+error.message:''}. Reintentando solo…`);return}if(data.status==='invalid'){credentialRef.current='';setCredential('');safeStorageRemove(browserStorage(),TV_CREDENTIAL_KEY);safeStorageRemove(browserStorage(),TV_PAIRING_KEY);try{localStorage.removeItem('obs_tv_program')}catch{}programRef.current=null;setProgram(null);createPair(true);return}if(data.status!=='ok')return
    if(data.screen?.reload_requested_at&&seenReload.current!==data.screen.reload_requested_at){seenReload.current=data.screen.reload_requested_at;setSlots([{key:Date.now(),index:0,ready:false},{key:Date.now()+1,index:1,ready:false}]);setActiveSlot(0)}
-   await applyProgram(data)}catch{return}},[createPair,applyProgram])
+   setSyncStatus('Conectada');setLastSync(new Date().toLocaleTimeString('es-MX',{hour:'numeric',minute:'2-digit'}));await applyProgram(data)}catch{setSyncStatus('Sin internet. Reintentando solo…');return}},[createPair,applyProgram])
  const requestWake=useCallback(()=>{(navigator as any).wakeLock?.request('screen').then((lock:any)=>{lock?.addEventListener?.('release',()=>{if(document.visibilityState==='visible')requestWake()})}).catch(()=>{})},[])
  useEffect(()=>{requestWake()
   const onVis=()=>{if(document.visibilityState==='visible'){requestWake();load()}}
   const onFs=()=>{setIsFs(Boolean(document.fullscreenElement));setPlaySignal(x=>x+1);if(document.fullscreenElement)requestWake()}
   document.addEventListener('visibilitychange',onVis);document.addEventListener('fullscreenchange',onFs)
-  if(supabase&&!token())createPair()
-  load();const poll=setInterval(load,60000);let ch:any;if(supabase)ch=supabase.channel('tv').on('postgres_changes',{event:'*',schema:'public',table:'published_items'},()=>{void load()}).on('postgres_changes',{event:'*',schema:'public',table:'publications'},()=>{void load()}).subscribe()
+  if(resetRequested){safeStorageRemove(browserStorage(),TV_CREDENTIAL_KEY);safeStorageRemove(browserStorage(),TV_PAIRING_KEY);try{localStorage.removeItem('obs_tv_program');localStorage.removeItem('obs_tv_program_at')}catch{}credentialRef.current='';programRef.current=null;createPair(true)}
+  else if(supabase&&!token())createPair()
+  load();const poll=setInterval(load,compat?15000:60000);let ch:any;if(supabase&&!compat)ch=supabase.channel('tv').on('postgres_changes',{event:'*',schema:'public',table:'published_items'},()=>{void load()}).on('postgres_changes',{event:'*',schema:'public',table:'publications'},()=>{void load()}).subscribe()
   return()=>{clearInterval(poll);document.removeEventListener('visibilitychange',onVis);document.removeEventListener('fullscreenchange',onFs);if(ch)supabase?.removeChannel(ch)}},[load,createPair,requestWake])
  useEffect(()=>{if(!isFs)fsBtn.current?.focus()},[isFs,pair,program])
  useEffect(()=>{if(!supabase||!pair?.secret||credential)return;let alive=true;const poll=async()=>{if(!alive||pollingPairRef.current)return;pollingPairRef.current=true;try{const result=await pollPairingOnce({rpc:async(secret)=>await supabase!.rpc('tv_poll_pairing',{p_secret:secret}),pair,storage:browserStorage(),onClaimed:()=>setPairStatus('Código aceptado. Enlazando esta TV…'),onCredential:(nextToken,persisted)=>{credentialRef.current=nextToken;setCredential(nextToken);setCredentialPersisted(persisted);setPair(null);setPairStatus('');void load(nextToken)}});if(!alive)return;if(result.status==='expired'||result.status==='invalid'){setPair(null);void createPair(true)}else if(result.status==='error')setPairStatus('Código listo. Reintentando conexión con el panel…')}catch{if(alive)setPairStatus('Código listo. Reintentando conexión con el panel…')}finally{pollingPairRef.current=false}};void poll();const t=setInterval(poll,2000);const onOnline=()=>void poll();window.addEventListener('online',onOnline);return()=>{alive=false;clearInterval(t);window.removeEventListener('online',onOnline)}},[pair,credential,load,createPair])
- const items:Ad[]=program?.items||[];const branch:Branch=program?.branch||demoBranches[0]
+ const items:Ad[]=program?.items||[];const branch:Branch|null=program?.branch||(supabase?null:demoBranches[0])
  const slotAd=(slot:Slot)=>items.length?items[((slot.index%items.length)+items.length)%items.length]:undefined
  const ad=slotAd(slots[activeSlot]);const nextSlot=slots[1-activeSlot]
  const sendHeartbeat=useCallback((title:string,status=statusRef.current,force=false)=>{
@@ -397,7 +410,7 @@ function TV(){
  const markReady=useCallback((slotIndex:number)=>setSlots(prev=>prev[slotIndex].ready?prev:prev.map((s,i)=>i===slotIndex?{...s,ready:true}:s)),[])
  const advance=useCallback(()=>{
    if(items.length<=1||fading)return
-   if(!nextSlot.ready){pendingAdvance.current=true;reportPlayback('cargando siguiente');return}
+   if(!compat&&!nextSlot.ready){pendingAdvance.current=true;reportPlayback('cargando siguiente');return}
    pendingAdvance.current=false;setFading(true);setPlaySignal(x=>x+1)
    const incoming=1-activeSlot,outgoing=activeSlot,incomingIndex=slots[incoming].index
    setActiveSlot(incoming)
@@ -420,8 +433,11 @@ function TV(){
    advance()
  },[items.length,advance,reportPlayback,activeSlot])
  const startFs=async()=>{setAudioUnlocked(true);setPlaySignal(x=>x+1);requestWake();try{await document.documentElement.requestFullscreen()}catch{/* sigue reproduciendo */}}
- const versionBadge=!isFs&&<div className="tvVersion" data-tv-version>v{APP_VERSION} · SW {SW_VERSION}</div>
- const fsOverlay=!isFs&&<div className="fsOverlay"><img src={LOGO_URL} alt="OBS"/><button ref={fsBtn} autoFocus className="fsStart" onClick={startFs}>Iniciar pantalla completa</button><p>Presiona OK en el control remoto</p>{credential&&!credentialPersisted&&<p>Esta TV no guardó el enlace: funcionará ahora, pero al apagarla puede pedir código otra vez.</p>}{versionBadge}</div>
+ const versionBadge=!isFs&&<div className="tvVersion" data-tv-version>v{APP_VERSION} · {compat?'modo ligero':'SW '+SW_VERSION}</div>
+ const resetTv=()=>{safeStorageRemove(browserStorage(),TV_CREDENTIAL_KEY);safeStorageRemove(browserStorage(),TV_PAIRING_KEY);try{localStorage.removeItem('obs_tv_program');localStorage.removeItem('obs_tv_program_at')}catch{}credentialRef.current='';setCredential('');programRef.current=null;setProgram(null);setPair(null);void createPair(true)}
+ const statusPill=(compat||syncStatus!=='Conectada')&&<div className="tvStatusPill" data-tv-status>{branch?`${branch.name} · `:''}{program?.screen?.name?program.screen.name+' · ':''}{syncStatus}{lastSync?' · '+lastSync:''} · v{APP_VERSION}{compat?' · ligero':''}</div>
+ const fsOverlay=!isFs&&<div className="fsOverlay"><img src={LOGO_URL} alt="OBS"/><button ref={fsBtn} autoFocus className="fsStart" onClick={startFs}>{compat?'Iniciar reproducción':'Iniciar pantalla completa'}</button><p>Presiona OK en el control remoto{compat?' · Esta TV usa modo ligero: deja esta página abierta':''}</p>{credential&&!credentialPersisted&&<p>Esta TV no guardó el enlace: funcionará ahora, pero al apagarla puede pedir código otra vez.</p>}{credential&&<button className="tvResetBtn" onClick={resetTv}>Cambiar sucursal / nuevo código</button>}{versionBadge}</div>
+ if(supabase&&credential&&!branch)return <main className="pairing"><img src={LOGO_URL}/><h1>Conectando esta pantalla…</h1><p>{syncStatus}</p><p>Si muestra otra sucursal o no avanza, usa el botón de abajo y enlaza de nuevo eligiendo la sucursal correcta en el panel.</p>{fsOverlay}{statusPill}</main>
  if(supabase&&!credential)return <main className="pairing"><img src={LOGO_URL}/><h1>Conectar esta pantalla</h1><p>En el panel entra a <b>Pantallas → Conectar TV</b> y escribe este código:</p>{pair?.code?<div className="codeDigits">{String(pair.code).split('').map((d:string,i:number)=><span key={i}>{d}</span>)}</div>:<div className="codeWait">{pairErr?'No se pudo generar el código':'Generando código…'}</div>}{pairStatus&&<p className="pairStatus" role="status">{pairStatus}</p>}{pairErr&&<><p className="pairError">{pairErr}</p><button className="primary big" onClick={()=>createPair(true)}>Reintentar</button></>}<p>Caduca en 15 minutos. Al enlazarla arrancará sola cada vez que se encienda.</p>{fsOverlay}</main>
  const rotation=program?.screen?.rotation||0
  const renderSlot=(slot:Slot,slotIndex:number)=>{
@@ -430,13 +446,14 @@ function TV(){
    const isActive=slotIndex===activeSlot
    return <div key={slotIndex} className={`tvLayer ${isActive?'active':'inactive'}`} data-tv-layer={slotIndex} aria-hidden={!isActive}>
     <div className="stageWrap"><div className={`tvStageBox ${horizontal?'horizontal':effectiveRotation===90||effectiveRotation===270?'rotated':''}`} style={{transform:`rotate(${effectiveRotation}deg)`}}><Stage width={sz.width} height={sz.height}>
-     {!slotItem||(isActive&&welcomeUntil>Date.now())?<Welcome branch={branch} width={sz.width} height={sz.height}/>
-      :<div key={slot.key} className="tvFade"><AdView ad={slotItem} branch={branch} audioUnlocked={audioUnlocked} playSignal={playSignal} active={isActive} loopSingle={items.length<=1} onReady={()=>markReady(slotIndex)} onError={isActive?handlePlaybackError:()=>markReady(slotIndex)} onEnded={isActive?advance:undefined} onPlaybackStatus={isActive?reportPlayback:undefined}/></div>}
+     {!slotItem||(isActive&&welcomeUntil>Date.now())?<Welcome branch={branch!} width={sz.width} height={sz.height}/>
+      :<div key={slot.key} className="tvFade"><AdView ad={slotItem} branch={branch!} audioUnlocked={audioUnlocked} playSignal={playSignal} active={isActive} loopSingle={items.length<=1} onReady={()=>markReady(slotIndex)} onError={isActive?handlePlaybackError:()=>markReady(slotIndex)} onEnded={isActive?advance:undefined} onPlaybackStatus={isActive?reportPlayback:undefined}/></div>}
     </Stage></div></div>
    </div>
  }
- return <main className={`tv${isFs?' isFs':''}`}>
-  {slots.map(renderSlot)}
+ return <main className={`tv${isFs?' isFs':''}${compat?' compat':''}`}>
+  {compat?renderSlot(slots[activeSlot],activeSlot):slots.map(renderSlot)}
+  {statusPill}
   {fsOverlay}
  </main>
 }
@@ -532,8 +549,8 @@ function ImageZone({zone,onError,onReady,active=true}:{zone:Zone,onError:()=>voi
   let cancelled=false;setReady(false)
   const img=imgRef.current;if(!img)return
   const done=()=>{if(!cancelled){setReady(true);onReady?.()}}
-  if(img.complete&&img.naturalWidth)img.decode().then(done).catch(done)
-  else{img.onload=()=>img.decode().then(done).catch(done);img.onerror=()=>{if(active)onError();else done()}}
+  const dec=()=>{if(img.decode)img.decode().then(done).catch(done);else done()};if(img.complete&&img.naturalWidth)dec()
+  else{img.onload=dec;img.onerror=()=>{if(active)onError();else done()}}
   return()=>{cancelled=true}
  },[zone.media_url,active])
  return <div className="zoneMediaWrap">
@@ -574,7 +591,7 @@ function AdView({ad,branch,onError,onEnded,audioUnlocked=false,active=true,loopS
 }
 function Stage({children,width=1080,height=1920}:{children:any,width?:number,height?:number}){
  const ref=useRef<HTMLDivElement>(null);const [scale,setScale]=useState(.3)
- useEffect(()=>{const el=ref.current;if(!el)return;const update=()=>setScale(Math.min(el.clientWidth/width,el.clientHeight/height));update();const ro=new ResizeObserver(update);ro.observe(el);return()=>ro.disconnect()},[width,height])
+ useEffect(()=>{const el=ref.current;if(!el)return;const update=()=>setScale(Math.min(el.clientWidth/width,el.clientHeight/height));update();if(typeof ResizeObserver!=='undefined'){const ro=new ResizeObserver(update);ro.observe(el);return()=>ro.disconnect()}window.addEventListener('resize',update);const t=setInterval(update,1000);return()=>{window.removeEventListener('resize',update);clearInterval(t)}},[width,height])
  return <div ref={ref} className="stageScaler"><div className="obsStage" style={{width,height,transform:`translate(-50%,-50%) scale(${scale})`}}>{children}</div></div>
 }
 

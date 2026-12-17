@@ -102,3 +102,9 @@ La extensión `.mp4` no garantiza nada: adentro debe ir **H.264 (AVC)**, no H.26
 - Si una TV ya estaba atorada mostrando el código y no cierras esa pantalla, al correr el SQL debe cambiar sola en el siguiente sondeo, sin meter otro código.
 - La TV sondea de inmediato y cada 2 segundos, reanuda el mismo código si se recarga y cambia a contenido aunque su navegador no pueda guardar la credencial; en ese caso avisa antes de pantalla completa que al apagarla puede pedir código otra vez.
 - En el panel, una pantalla recién reclamada dice «Esperando confirmación de la TV» hasta que la TV confirma; ya no se presenta como conectada solo por aceptar el código.
+
+## TVs débiles: Roku, Tizen, webOS, Fire TV (1.7.5)
+- Modo ligero automático en Roku/Philips, Samsung Tizen, LG webOS, Fire TV, Android/Google TV y navegadores sin Service Worker o pantalla completa: sin SW, una sola capa, sondeo cada 15 s, programa aplicado al instante y estado visible abajo a la izquierda (sucursal · pantalla · conexión · versión · ligero).
+- Si una TV muestra otra sucursal: en el panel, Pantallas → selector de sucursal de esa TV; o en la TV abre `/tv?reset=1` y enlaza de nuevo eligiendo la sucursal (ya no hay sucursal por defecto al conectar).
+- Diagnóstico: `/tv?diagnostico=1` muestra modo, enlace guardado y programa guardado.
+- Límite real: el navegador de Roku no garantiza pantalla completa, Wake Lock ni guardar el enlace al apagar. Si tras 1.7.5 la TV sigue sin guardar enlace o se duerme, la solución confiable es un stick Android/Google TV o Fire TV con navegador, o una mini PC; la app ya entra en modo ligero ahí también.
