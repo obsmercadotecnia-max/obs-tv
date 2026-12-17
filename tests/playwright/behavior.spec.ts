@@ -8,7 +8,7 @@ test('logo carga en panel, TV y diagnóstico; TV muestra versión y dos capas',a
  await expect(page.locator('header img')).toBeVisible()
  expect(await page.locator('header img').evaluate((i:HTMLImageElement)=>[i.naturalWidth,i.naturalHeight])).toEqual([1200,417])
  await page.goto('/tv')
- await expect(page.locator('[data-tv-version]')).toContainText('v1.8.1')
+ await expect(page.locator('[data-tv-version]')).toContainText('v1.8.2')
  await expect(page.locator('[data-tv-layer]')).toHaveCount(2)
  expect(await page.locator('.fsOverlay img').evaluate((i:HTMLImageElement)=>i.naturalWidth)).toBeGreaterThan(0)
  await page.goto('/tv?diagnostico=1')
@@ -31,7 +31,7 @@ test('Service Worker v7 sirve rangos de video en streaming',async({page})=>{
   return {status:res.status,range:res.headers.get('content-range'),length:buf.byteLength,caches:await caches.keys()}
  })
  expect(result.status).toBe(206);expect(result.length).toBe(100);expect(result.range).toMatch(/^bytes 100-199\//)
- expect(result.caches.some((c:string)=>c.includes('v15-editor-clima'))).toBeTruthy()
+ expect(result.caches.some((c:string)=>c.includes('v16-editor-centrado-clima'))).toBeTruthy()
 })
 
 test('subir video lo convierte, crea póster y la miniatura no reproduce video',async({page})=>{

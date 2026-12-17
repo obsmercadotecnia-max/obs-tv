@@ -1,4 +1,4 @@
-# Clima por sucursal (1.8.1)
+# Clima por sucursal (1.8.2)
 Cada sucursal muestra el clima de su ciudad (Sucursales → "Ciudad para el clima").
 Fuente comercial: WeatherAPI. La llave NUNCA va en el navegador ni en el chat.
 1. Crea cuenta gratis en weatherapi.com y copia tu API key (no la pegues en chat).

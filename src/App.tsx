@@ -1,12 +1,13 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
+import {createPortal} from 'react-dom'
 import QRCode from 'qrcode'
 import {fitFontSize,fitWrappedFontSize,livePremium,welcomePremium} from './fit'
-import {Ad,Branch,LiveConfig,Screen,Zone,ZoneKind,defaultLive,TEMPLATES,designFromTemplate,BRANCH_SEED,adState,configured,defaultHours,draftSignature,emptyZones,longestVideoDuration,mxDate,openState,publishedSignature,supabase,timeLabel,validateFile,zoneClass,allowedKinds,textLimits,liveLayout,adSize,designSize,Orientation,APP_VERSION,SW_VERSION,LOGO_URL,DIAGNOSTIC_VIDEO_URL,TV_URL,MAX_VIDEO_SECONDS} from './lib'
+import {Ad,Branch,LiveConfig,Screen,Zone,ZoneKind,defaultLive,TEMPLATES,designFromTemplate,BRANCH_SEED,adState,configured,defaultHours,draftSignature,emptyZones,longestVideoDuration,mxDate,openState,publishedSignature,supabase,timeLabel,validateFile,zoneClass,allowedKinds,textLimits,liveLayout,adSize,designSize,Orientation,weatherQueryForBranch,weatherCityLabel,APP_VERSION,SW_VERSION,LOGO_URL,DIAGNOSTIC_VIDEO_URL,TV_URL,MAX_VIDEO_SECONDS} from './lib'
 import {prepareImageForZone,prepareVideoForTv} from './media'
 import {browserStorage,pollPairingOnce,readStoredPairing,safeStorageRead,safeStorageRemove,storePairing,TV_CREDENTIAL_KEY,TV_PAIRING_KEY} from './pairing'
 import {isCompatTv,currentTvFeatures} from './compat'
 
-const demoBranches:Branch[]=BRANCH_SEED.map(([slug,name],i)=>({id:`demo-${i}`,slug,name,address:'',phone:'',whatsapp:'443 471 9644',maps_url:'',photo_url:'',hours:defaultHours(),closures:[]}))
+const demoBranches:Branch[]=BRANCH_SEED.map(([slug,name],i)=>({id:`demo-${i}`,slug,name,address:'',phone:'',whatsapp:'443 471 9644',maps_url:'',photo_url:'',hours:defaultHours(),closures:[],weather_city:weatherQueryForBranch({slug,name} as Branch)}))
 let demoAds:Ad[]=[
 {id:'demo-welcome',kind:'qr',title:'Bienvenida',body:'',link_url:'',media_url:'',media_path:'',layout:'completa',design:{...designFromTemplate('completa'),zones:designFromTemplate('completa').zones.map(z=>({...z,kind:'welcome' as ZoneKind}))},duration_seconds:3,sort_order:0,paused:false,starts_on:null,ends_on:null,deleted_at:null,branch_ids:demoBranches.map(b=>b.id)},
 {id:'demo-qr',kind:'qr',title:'Cotiza por WhatsApp',body:'Escanea y mándanos tu lista de material.',link_url:'https://wa.me/524434719644',media_url:'',media_path:'',layout:'franja',design:{...designFromTemplate('franja'),zones:designFromTemplate('franja').zones.map((z,i)=>i===0?{...z,kind:'qr' as ZoneKind,title:'Cotiza por WhatsApp',body:'Escanea y mándanos tu lista de material.',link_url:'https://wa.me/524434719644'}:z)},duration_seconds:3,sort_order:1,paused:false,starts_on:null,ends_on:null,deleted_at:null,branch_ids:demoBranches.map(b=>b.id)},
@@ -58,7 +59,7 @@ function Ads({branches,ads,setAds,saveAd,publish,setMsg}:any){
  const move=async(i:number,d:number)=>{const prev=ads;const next=ads.map((a:Ad)=>({...a}));const j=i+d;if(j<0||j>=next.length)return;[next[i],next[j]]=[next[j],next[i]];next.forEach((a:Ad,k:number)=>a.sort_order=k);setAds(next);try{if(supabase)for(const a of next){const {error}=await supabase.from('ads').update({sort_order:a.sort_order}).eq('id',a.id);if(error)throw error}}catch(e:any){setAds(prev);setMsg(`No se pudo ordenar: ${e.message}`)}}
  const remove=async(a:Ad)=>{try{if(supabase){const {error}=await supabase.from('ads').update({deleted_at:new Date().toISOString()}).eq('id',a.id);if(error)throw error}setAds(ads.filter((x:Ad)=>x.id!==a.id));setUndo(a)}catch(e:any){setMsg(`No se pudo borrar: ${e.message}`)}}
  return <section className="sectionPage"><div className="title"><div><p className="eyebrow">Contenido</p><h1>Anuncios</h1><p>Sube, elige sucursales y publica.</p></div><button className="primary big" onClick={()=>setEditing(blankAd(branches,ads.length))}><Icon name="plus"/> Nuevo anuncio</button></div>
- {editing&&<AdWizard ad={editing} ads={ads} branches={branches} close={()=>setEditing(null)} save={async(a:Ad)=>{try{await saveAd(a);setEditing(null);setMsg('Guardado como borrador. Da “Publicar cambios” para mandarlo a las TVs.')}catch(e:any){setMsg(e.message);throw e}}} saveAndPublish={async(a:Ad)=>{try{const next=await saveAd(a);const list=(ads.some((x:Ad)=>x.id===next.id)?ads.map((x:Ad)=>x.id===next.id?next:x):[...ads,next]).sort((x:Ad,y:Ad)=>x.sort_order-y.sort_order);setEditing(null);await publish(list)}catch(e:any){setMsg(e.message);throw e}}}/>}
+ {editing&&createPortal(<AdWizard ad={editing} ads={ads} branches={branches} close={()=>setEditing(null)} save={async(a:Ad)=>{try{await saveAd(a);setEditing(null);setMsg('Guardado como borrador. Da “Publicar cambios” para mandarlo a las TVs.')}catch(e:any){setMsg(e.message);throw e}}} saveAndPublish={async(a:Ad)=>{try{const next=await saveAd(a);const list=(ads.some((x:Ad)=>x.id===next.id)?ads.map((x:Ad)=>x.id===next.id?next:x):[...ads,next]).sort((x:Ad,y:Ad)=>x.sort_order-y.sort_order);setEditing(null);await publish(list)}catch(e:any){setMsg(e.message);throw e}}}/>,document.body)}
  {!ads.length&&<div className="emptyState"><b>Sin anuncios todavía</b><p>Crea el primero y publícalo en tus sucursales.</p></div>}<div className="list">{ads.map((a:Ad,i:number)=><article className="card" key={a.id} draggable onDragStart={e=>e.dataTransfer.setData('text/plain',String(i))} onDragOver={e=>e.preventDefault()} onDrop={e=>{const from=Number(e.dataTransfer.getData('text/plain'));move(from,i-from)}}>
   <Thumb ad={a} branch={branches.find((b:Branch)=>a.branch_ids?.includes(b.id))||branches[0]}/><div className="grow"><b>{a.title||'Sin título'}</b><span className={`badge ${adState(a)}`}>{adState(a)}</span><small>{a.branch_ids?.length===branches.length?'Todas las sucursales':`${a.branch_ids?.length||0} sucursal(es)`} · {adSize(a).orientation==='horizontal'?'Horizontal 1920×1080':'Vertical 1080×1920'}</small></div>
   <div className="actions"><button className="iconBtn" aria-label="Subir anuncio" title="Subir" onClick={()=>move(i,-1)}><Icon name="up"/></button><button className="iconBtn" aria-label="Bajar anuncio" title="Bajar" onClick={()=>move(i,1)}><Icon name="down"/></button><button onClick={()=>setEditing(a)}>Editar</button><button onClick={async()=>{const copy={...a,id:uid(),title:a.title+' (copia)',sort_order:ads.length};await saveAd(copy)}}>Duplicar</button><button onClick={async()=>{try{await saveAd({...a,paused:!a.paused},undefined,{allowEmpty:true})}catch(e:any){setMsg(`No se pudo cambiar el estado: ${e.message}`)}}}>{a.paused?'Reanudar':'Pausar'}</button><button className="danger" onClick={()=>remove(a)}>Borrar</button></div></article>)}</div>
@@ -487,7 +488,7 @@ function TV(){
 export type WeatherData={city:string;temp_c:number;condition:string;updated_at:string}
 const weatherCache=new Map<string,{at:number,data:WeatherData|null}>()
 function useWeather(branch:Branch){
- const city=(branch.weather_city||branch.name||'').trim()
+ const city=weatherQueryForBranch(branch);const cityLabel=weatherCityLabel(branch)
  const [data,setData]=useState<WeatherData|null>(()=>weatherCache.get(branch.slug)?.data||null)
  useEffect(()=>{let alive=true;if(!city)return
   const load=async()=>{const hit=weatherCache.get(branch.slug);if(hit&&Date.now()-hit.at<30*60000){if(alive)setData(hit.data);return}
@@ -495,10 +496,10 @@ function useWeather(branch:Branch){
     if(!base)throw new Error('sin configurar')
     const r=await fetch(`${base}/functions/v1/clima?q=${encodeURIComponent(city)}`,{headers:anon?{apikey:anon,Authorization:`Bearer ${anon}`}:{}})
     if(!r.ok)throw new Error(String(r.status));const j=await r.json()
-    const d:WeatherData={city:j.city||city,temp_c:Math.round(j.temp_c),condition:j.condition||'',updated_at:j.updated_at||new Date().toISOString()}
+    const d:WeatherData={city:cityLabel,temp_c:Math.round(j.temp_c),condition:j.condition||'',updated_at:j.updated_at||new Date().toISOString()}
     weatherCache.set(branch.slug,{at:Date.now(),data:d});if(alive)setData(d)
    }catch{weatherCache.set(branch.slug,{at:Date.now(),data:null});if(alive)setData(null)}}
-  load();const t=setInterval(load,30*60000);return()=>{alive=false;clearInterval(t)}},[branch.slug,city])
+  load();const t=setInterval(load,30*60000);return()=>{alive=false;clearInterval(t)}},[branch.slug,city,cityLabel])
  return data
 }
 const weatherLabel=(w:WeatherData|null)=>w?`${w.temp_c}°C · ${w.condition} · ${w.city}`:'Clima por configurar'

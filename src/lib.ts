@@ -5,8 +5,11 @@ export type Screen={id:string;branch_id:string;name:string;rotation:number;last_
 export type ZoneKind='empty'|'image'|'video'|'qr'|'text'|'live'|'welcome'
 export type LiveConfig={logo:boolean;branch:boolean;time:boolean;date:boolean;open:boolean;countdown:boolean;countdown_label:string;countdown_date:string;notice:boolean;notice_text:string;whatsapp:boolean;redazul:boolean;redazul_text:string;weather:boolean}
 export const defaultLive=():LiveConfig=>({logo:true,branch:true,time:true,date:true,open:true,countdown:false,countdown_label:'Aniversario OBS',countdown_date:'2027-03-17',notice:false,notice_text:'Pregunta por envío a domicilio',whatsapp:true,redazul:false,redazul_text:'Red Azul: pregunta por tus puntos',weather:false})
-export const APP_VERSION='1.8.1'
-export const SW_VERSION='v15-editor-clima'
+export const APP_VERSION='1.8.2'
+export const SW_VERSION='v16-editor-centrado-clima'
+export const WEATHER_CITY_BY_SLUG:Record<string,string>={'lazaro-cardenas':'Lázaro Cárdenas, Michoacán','la-mira':'La Mira, Michoacán',guacamayas:'Guacamayas, Michoacán',patzcuaro:'Pátzcuaro, Michoacán',altozano:'Morelia, Michoacán',villadiego:'Morelia, Michoacán',periferico:'Morelia, Michoacán',uriangato:'Uriangato, Guanajuato',zamora:'Zamora, Michoacán','san-miguel':'San Miguel de Allende, Guanajuato',zihuatanejo:'Zihuatanejo, Guerrero'}
+export const weatherQueryForBranch=(b:Branch)=>(b.weather_city||'').trim()||WEATHER_CITY_BY_SLUG[b.slug]||b.name
+export const weatherCityLabel=(b:Branch)=>weatherQueryForBranch(b).split(',')[0].trim()||b.name
 export const LOGO_URL=logoObs
 export const DIAGNOSTIC_VIDEO_URL=`${import.meta.env.BASE_URL}assets/diagnostico-obs.mp4`
 export const TV_URL=()=>new URL(`${import.meta.env.BASE_URL}tv`,location.origin).href

@@ -110,7 +110,7 @@ test('Video TV: autoplay silencioso, sin icono, ended/error/atasco avanza',()=>{
  assert.doesNotMatch(app,/await cacheProgramMedia/)
 })
 test('SW video: caché v7, rangos, URL firmada caducada no bloquea',()=>{
- assert.match(sw,/v15-editor-clima/);assert.match(sw,/GET_VERSION/)
+ assert.match(sw,/v16-editor-centrado-clima/);assert.match(sw,/GET_VERSION/)
  assert.match(sw,/mediaCacheKey/)
  assert.match(sw,/validCached/)
  assert.match(sw,/hit\.status !== 200/)
@@ -221,4 +221,18 @@ test('Rotación por defecto: vertical 90 en TV horizontal, horizontal 0, editabl
  assert.match(app,/<option value="90">90° fijo · vertical<\/option>/)
  assert.match(app,/<option value="270">270° fijo · vertical<\/option>/)
  assert.match(app,/from\('screens'\)\.update\(\{rotation\}\)/)
+})
+
+
+test('1.8.2 editor portal pantalla completa, canvas centrado y ciudad clima sucursal',()=>{
+ assert.match(app,/createPortal\(<AdWizard/)
+ assert.match(css,/\.modal\.editorModal\{position:fixed!important;inset:0!important;width:100dvw!important;height:100dvh!important/)
+ assert.match(css,/\.canvasBox\{container-type:size/)
+ assert.match(css,/\.previewStage3\{flex:none;margin:auto;width:min\(100cqw,56\.25cqh\)/)
+ assert.match(lib,/altozano:'Morelia, Michoacán'/)
+ assert.match(app,/city:cityLabel/)
+ assert.doesNotMatch(app,/city:j\.city/)
+ const fn=fs.readFileSync(new URL('../supabase/functions/clima/index.ts',import.meta.url),'utf8')
+ assert.match(fn,/city: q\.split\(','\)\[0\]\.trim\(\)/)
+ assert.doesNotMatch(fn,/j\.location\?\.name/)
 })

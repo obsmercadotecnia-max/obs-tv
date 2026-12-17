@@ -1,7 +1,7 @@
 {
   "name": "panel-carteleria-obs",
   "private": true,
-  "version": "1.8.1-editor-clima",
+  "version": "1.8.2-editor-centrado-clima",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5190",

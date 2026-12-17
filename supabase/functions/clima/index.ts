@@ -12,7 +12,7 @@ Deno.serve(async (req) => {
   if (!r.ok) return Response.json({ error: "fuente no disponible" }, { status: 502, headers: cors });
   const j = await r.json();
   return Response.json({
-    city: j.location?.name || q,
+    city: q.split(',')[0].trim(),
     temp_c: j.current?.temp_c,
     condition: j.current?.condition?.text || "",
     updated_at: j.current?.last_updated || new Date().toISOString(),

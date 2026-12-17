@@ -542,3 +542,26 @@ nav button.active{background:var(--obs-navy);color:#fff;box-shadow:0 8px 20px rg
 .sheet.editorSheet3{width:100vw!important;height:100dvh!important;max-height:100dvh!important;border-radius:0!important;border:0!important}
 .editorBody{grid-template-columns:300px minmax(0,1fr) 360px}
 @media(max-width:1100px){.editorBody{grid-template-columns:240px minmax(0,1fr) 300px}}
+
+
+/* 1.8.2 · Editor realmente a toda la pantalla y canvas centrado.
+   El editor se renderiza en portal sobre <body>: ya no hereda el ancho
+   centrado del panel ni la animación de la sección, que lo desplazaban. */
+.modal.editorModal{position:fixed!important;inset:0!important;width:100dvw!important;height:100dvh!important;max-width:none!important;max-height:none!important;padding:0!important;margin:0!important;place-items:stretch!important;overflow:hidden!important;z-index:1000!important;background:#EDF2F8!important;backdrop-filter:none!important}
+.sheet.editorSheet3{width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:hidden!important;animation:none!important}
+.editorTop{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.editorTop>*{flex:0 0 auto}.editorName{flex:1 1 220px;min-width:120px}
+.editorBody{width:100%;min-width:0;min-height:0;grid-template-columns:300px minmax(0,1fr) 360px;overflow:hidden}
+.editorLeft,.editorRight{min-width:0;min-height:0}
+.editorCenter{min-width:0;min-height:0;overflow:hidden}
+.canvasBox{container-type:size;min-width:0;min-height:0;overflow:hidden;padding:24px}
+.previewStage3{flex:none;margin:auto;width:min(100cqw,56.25cqh);height:auto;max-width:100%;max-height:100%}
+.previewStage3.horizontal{width:min(100cqw,177.78cqh);height:auto;max-width:100%;max-height:100%}
+@media(max-width:1100px){.editorBody{grid-template-columns:240px minmax(0,1fr) 300px}.canvasBox{padding:16px}}
+@media(max-width:900px){
+ .editorTop{flex-wrap:wrap;overflow:visible}
+ .editorBody{display:flex;flex-direction:column;overflow-y:auto}
+ .editorCenter{order:-1;position:sticky;top:0;z-index:2;flex:none}
+ .canvasBox{height:46dvh;flex:none;padding:12px}
+ .editorLeft,.editorRight{overflow:visible}
+}
