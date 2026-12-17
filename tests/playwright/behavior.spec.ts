@@ -8,7 +8,7 @@ test('logo carga en panel, TV y diagnóstico; TV muestra versión y dos capas',a
  await expect(page.locator('header img')).toBeVisible()
  expect(await page.locator('header img').evaluate((i:HTMLImageElement)=>i.naturalWidth)).toBeGreaterThan(0)
  await page.goto('/tv')
- await expect(page.locator('[data-tv-version]')).toContainText('v1.7.5')
+ await expect(page.locator('[data-tv-version]')).toContainText('v1.7.6')
  await expect(page.locator('[data-tv-layer]')).toHaveCount(2)
  expect(await page.locator('.fsOverlay img').evaluate((i:HTMLImageElement)=>i.naturalWidth)).toBeGreaterThan(0)
  await page.goto('/tv?diagnostico=1')
@@ -31,7 +31,7 @@ test('Service Worker v7 sirve rangos de video en streaming',async({page})=>{
   return {status:res.status,range:res.headers.get('content-range'),length:buf.byteLength,caches:await caches.keys()}
  })
  expect(result.status).toBe(206);expect(result.length).toBe(100);expect(result.range).toMatch(/^bytes 100-199\//)
- expect(result.caches.some((c:string)=>c.includes('v10-roku-compat'))).toBeTruthy()
+ expect(result.caches.some((c:string)=>c.includes('v11-ciclo'))).toBeTruthy()
 })
 
 test('subir video lo convierte, crea póster y la miniatura no reproduce video',async({page})=>{
@@ -116,4 +116,14 @@ test('TVs débiles (Roku/Tizen/webOS/Fire TV) entran en modo ligero sin sucursal
   await expect(page.locator('body')).not.toContainText('Bienvenido a OBS Lázaro Cárdenas')
   await ctx.close()
  }
+})
+
+test('ciclo TV avanza desde bienvenida a QR y texto sin atorarse',async({page})=>{
+ await page.goto('/tv')
+ const active=page.locator('[data-tv-layer].active')
+ await expect(active).toContainText('Bienvenido a OBS',{timeout:10000})
+ await expect(page.locator('[data-tv-status]')).toContainText('3 anuncio(s)')
+ await expect(active).toContainText('Cotiza por WhatsApp',{timeout:15000})
+ await expect(active).toContainText('Pinturas Osel',{timeout:15000})
+ await expect(active).toContainText('Bienvenido a OBS',{timeout:15000})
 })

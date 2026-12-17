@@ -110,7 +110,7 @@ test('Video TV: autoplay silencioso, sin icono, ended/error/atasco avanza',()=>{
  assert.doesNotMatch(app,/await cacheProgramMedia/)
 })
 test('SW video: caché v7, rangos, URL firmada caducada no bloquea',()=>{
- assert.match(sw,/v10-roku-compat/);assert.match(sw,/GET_VERSION/)
+ assert.match(sw,/v11-ciclo/);assert.match(sw,/GET_VERSION/)
  assert.match(sw,/mediaCacheKey/)
  assert.match(sw,/validCached/)
  assert.match(sw,/hit\.status !== 200/)

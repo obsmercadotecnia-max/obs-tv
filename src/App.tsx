@@ -7,7 +7,10 @@ import {browserStorage,pollPairingOnce,readStoredPairing,safeStorageRead,safeSto
 import {isCompatTv,currentTvFeatures} from './compat'
 
 const demoBranches:Branch[]=BRANCH_SEED.map(([slug,name],i)=>({id:`demo-${i}`,slug,name,address:'',phone:'',whatsapp:'443 471 9644',maps_url:'',photo_url:'',hours:defaultHours(),closures:[]}))
-let demoAds:Ad[]=[{id:'demo-welcome',kind:'qr',title:'Cotiza por WhatsApp',body:'Escanea y mándanos tu lista de material.',link_url:'https://wa.me/524434719644',media_url:'',media_path:'',layout:'franja',design:designFromTemplate('franja'),duration_seconds:10,sort_order:0,paused:false,starts_on:null,ends_on:null,deleted_at:null,branch_ids:demoBranches.map(b=>b.id)}]
+let demoAds:Ad[]=[
+{id:'demo-welcome',kind:'qr',title:'Bienvenida',body:'',link_url:'',media_url:'',media_path:'',layout:'completa',design:{...designFromTemplate('completa'),zones:designFromTemplate('completa').zones.map(z=>({...z,kind:'welcome' as ZoneKind}))},duration_seconds:3,sort_order:0,paused:false,starts_on:null,ends_on:null,deleted_at:null,branch_ids:demoBranches.map(b=>b.id)},
+{id:'demo-qr',kind:'qr',title:'Cotiza por WhatsApp',body:'Escanea y mándanos tu lista de material.',link_url:'https://wa.me/524434719644',media_url:'',media_path:'',layout:'franja',design:{...designFromTemplate('franja'),zones:designFromTemplate('franja').zones.map((z,i)=>i===0?{...z,kind:'qr' as ZoneKind,title:'Cotiza por WhatsApp',body:'Escanea y mándanos tu lista de material.',link_url:'https://wa.me/524434719644'}:z)},duration_seconds:3,sort_order:1,paused:false,starts_on:null,ends_on:null,deleted_at:null,branch_ids:demoBranches.map(b=>b.id)},
+{id:'demo-text',kind:'qr',title:'Pinturas Osel · Sika · Panel Rey',body:'Cotización exacta por WhatsApp.',link_url:'',media_url:'',media_path:'',layout:'completa',design:{...designFromTemplate('completa'),zones:designFromTemplate('completa').zones.map(z=>({...z,kind:'text' as ZoneKind,title:'Pinturas Osel · Sika · Panel Rey',body:'Cotización exacta por WhatsApp.'}))},duration_seconds:3,sort_order:2,paused:false,starts_on:null,ends_on:null,deleted_at:null,branch_ids:demoBranches.map(b=>b.id)}]
 demoAds[0].design!.zones[0]={...demoAds[0].design!.zones[0],kind:'qr',title:demoAds[0].title,body:demoAds[0].body,link_url:demoAds[0].link_url}
 let demoScreens:Screen[]=[]
 const uid=()=>{try{return crypto.randomUUID()}catch{return 'id-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10)}}
@@ -367,10 +370,15 @@ function TV(){
    // TV débil (Roku y similares), se aplica al instante: esperar descargas
    // dejaba la pantalla atorada en la sucursal anterior (Lázaro Cárdenas).
    const branchChanged=!programRef.current||programRef.current.branch?.id!==data.branch?.id
-   if(supabase&&!compat&&!branchChanged){
-     const complete=await Promise.race([downloadProgramComplete(data),new Promise<boolean>(r=>setTimeout(()=>r(false),60000))])
+   const previousHasAds=Boolean(programRef.current?.items?.length)
+   if(supabase&&!compat&&!branchChanged&&previousHasAds){
+     // Espera breve a descargar, pero NUNCA bloquea el programa nuevo:
+     // si un archivo tarda o falla, se aplica igual y sigue bajando en
+     // segundo plano. Antes esperaba 60 s, no aplicaba y reintentaba en
+     // cada sondeo: la TV se quedaba en bienvenida con anuncios al aire.
+     const complete=await Promise.race([downloadProgramComplete(data),new Promise<boolean>(r=>setTimeout(()=>r(false),8000))])
      if(applyingRef.current!==sig)return
-     if(!complete){applyingRef.current='';setSyncStatus('Descargando contenido nuevo… sigue el anterior');return}
+     if(!complete)setSyncStatus('Conectada · descargando contenido en segundo plano')
    }else if(supabase){void downloadProgramComplete(data).catch(()=>false)}
    if(applyingRef.current!==sig)return
    applyingRef.current=''
@@ -387,8 +395,8 @@ function TV(){
   document.addEventListener('visibilitychange',onVis);document.addEventListener('fullscreenchange',onFs)
   if(resetRequested){safeStorageRemove(browserStorage(),TV_CREDENTIAL_KEY);safeStorageRemove(browserStorage(),TV_PAIRING_KEY);try{localStorage.removeItem('obs_tv_program');localStorage.removeItem('obs_tv_program_at')}catch{}credentialRef.current='';programRef.current=null;createPair(true)}
   else if(supabase&&!token())createPair()
-  load();const poll=setInterval(load,compat?15000:60000);let ch:any;if(supabase&&!compat)ch=supabase.channel('tv').on('postgres_changes',{event:'*',schema:'public',table:'published_items'},()=>{void load()}).on('postgres_changes',{event:'*',schema:'public',table:'publications'},()=>{void load()}).subscribe()
-  return()=>{clearInterval(poll);document.removeEventListener('visibilitychange',onVis);document.removeEventListener('fullscreenchange',onFs);if(ch)supabase?.removeChannel(ch)}},[load,createPair,requestWake])
+  load();const poll=setInterval(load,compat?15000:30000);const onOnline=()=>load();window.addEventListener('online',onOnline);let ch:any;if(supabase&&!compat)ch=supabase.channel('tv').on('postgres_changes',{event:'*',schema:'public',table:'published_items'},()=>{void load()}).on('postgres_changes',{event:'*',schema:'public',table:'publications'},()=>{void load()}).subscribe()
+  return()=>{clearInterval(poll);window.removeEventListener('online',onOnline);document.removeEventListener('visibilitychange',onVis);document.removeEventListener('fullscreenchange',onFs);if(ch)supabase?.removeChannel(ch)}},[load,createPair,requestWake])
  useEffect(()=>{if(!isFs)fsBtn.current?.focus()},[isFs,pair,program])
  useEffect(()=>{if(!supabase||!pair?.secret||credential)return;let alive=true;const poll=async()=>{if(!alive||pollingPairRef.current)return;pollingPairRef.current=true;try{const result=await pollPairingOnce({rpc:async(secret)=>await supabase!.rpc('tv_poll_pairing',{p_secret:secret}),pair,storage:browserStorage(),onClaimed:()=>setPairStatus('Código aceptado. Enlazando esta TV…'),onCredential:(nextToken,persisted)=>{credentialRef.current=nextToken;setCredential(nextToken);setCredentialPersisted(persisted);setPair(null);setPairStatus('');void load(nextToken)}});if(!alive)return;if(result.status==='expired'||result.status==='invalid'){setPair(null);void createPair(true)}else if(result.status==='error')setPairStatus('Código listo. Reintentando conexión con el panel…')}catch{if(alive)setPairStatus('Código listo. Reintentando conexión con el panel…')}finally{pollingPairRef.current=false}};void poll();const t=setInterval(poll,2000);const onOnline=()=>void poll();window.addEventListener('online',onOnline);return()=>{alive=false;clearInterval(t);window.removeEventListener('online',onOnline)}},[pair,credential,load,createPair])
  const items:Ad[]=program?.items||[];const branch:Branch|null=program?.branch||(supabase?null:demoBranches[0])
@@ -420,9 +428,11 @@ function TV(){
    },650)
  },[items.length,fading,nextSlot.ready,activeSlot,slots,reportPlayback])
  useEffect(()=>{if(pendingAdvance.current&&nextSlot.ready)advance()},[nextSlot.ready,advance])
+ const pendingSince=useRef(0)
+ useEffect(()=>{if(!pendingAdvance.current){pendingSince.current=0;return}if(!pendingSince.current)pendingSince.current=Date.now();const t=setTimeout(()=>{if(pendingAdvance.current){pendingAdvance.current=false;pendingSince.current=0;setSlots(prev=>prev.map((s,i)=>i===1-activeSlot?{...s,ready:true}:s))}},8000);return()=>clearTimeout(t)},[nextSlot.ready,activeSlot,items.length])
  useEffect(()=>{
    if(!ad||items.length<=1)return
-   const vd=longestVideoDuration(ad);const seconds=Math.max(1,vd?Math.max(vd,Number(ad.duration_seconds||0))+15:Number(ad.duration_seconds||10))
+   const vd=longestVideoDuration(ad);const configured=Number(ad.duration_seconds||10);const seconds=Math.min(180,Math.max(3,vd?Math.max(vd,configured)+3:(isFinite(configured)&&configured>0?configured:10)))
    statusRef.current='';setPlaybackStatus('');sendHeartbeat(ad.title||'Anuncio','',true)
    timer.current=setTimeout(advance,seconds*1000);return()=>clearTimeout(timer.current)
  },[ad?.id,activeSlot,items.length,advance,sendHeartbeat])
@@ -435,7 +445,7 @@ function TV(){
  const startFs=async()=>{setAudioUnlocked(true);setPlaySignal(x=>x+1);requestWake();try{await document.documentElement.requestFullscreen()}catch{/* sigue reproduciendo */}}
  const versionBadge=!isFs&&<div className="tvVersion" data-tv-version>v{APP_VERSION} · {compat?'modo ligero':'SW '+SW_VERSION}</div>
  const resetTv=()=>{safeStorageRemove(browserStorage(),TV_CREDENTIAL_KEY);safeStorageRemove(browserStorage(),TV_PAIRING_KEY);try{localStorage.removeItem('obs_tv_program');localStorage.removeItem('obs_tv_program_at')}catch{}credentialRef.current='';setCredential('');programRef.current=null;setProgram(null);setPair(null);void createPair(true)}
- const statusPill=(compat||syncStatus!=='Conectada')&&<div className="tvStatusPill" data-tv-status>{branch?`${branch.name} · `:''}{program?.screen?.name?program.screen.name+' · ':''}{syncStatus}{lastSync?' · '+lastSync:''} · v{APP_VERSION}{compat?' · ligero':''}</div>
+ const statusPill=(compat||syncStatus!=='Conectada'||!isFs)&&<div className="tvStatusPill" data-tv-status>{branch?`${branch.name} · `:''}{program?.screen?.name?program.screen.name+' · ':''}{syncStatus} · {items.length} anuncio(s){lastSync?' · '+lastSync:''} · v{APP_VERSION}{compat?' · ligero':''}</div>
  const fsOverlay=!isFs&&<div className="fsOverlay"><img src={LOGO_URL} alt="OBS"/><button ref={fsBtn} autoFocus className="fsStart" onClick={startFs}>{compat?'Iniciar reproducción':'Iniciar pantalla completa'}</button><p>Presiona OK en el control remoto{compat?' · Esta TV usa modo ligero: deja esta página abierta':''}</p>{credential&&!credentialPersisted&&<p>Esta TV no guardó el enlace: funcionará ahora, pero al apagarla puede pedir código otra vez.</p>}{credential&&<button className="tvResetBtn" onClick={resetTv}>Cambiar sucursal / nuevo código</button>}{versionBadge}</div>
  if(supabase&&credential&&!branch)return <main className="pairing"><img src={LOGO_URL}/><h1>Conectando esta pantalla…</h1><p>{syncStatus}</p><p>Si muestra otra sucursal o no avanza, usa el botón de abajo y enlaza de nuevo eligiendo la sucursal correcta en el panel.</p>{fsOverlay}{statusPill}</main>
  if(supabase&&!credential)return <main className="pairing"><img src={LOGO_URL}/><h1>Conectar esta pantalla</h1><p>En el panel entra a <b>Pantallas → Conectar TV</b> y escribe este código:</p>{pair?.code?<div className="codeDigits">{String(pair.code).split('').map((d:string,i:number)=><span key={i}>{d}</span>)}</div>:<div className="codeWait">{pairErr?'No se pudo generar el código':'Generando código…'}</div>}{pairStatus&&<p className="pairStatus" role="status">{pairStatus}</p>}{pairErr&&<><p className="pairError">{pairErr}</p><button className="primary big" onClick={()=>createPair(true)}>Reintentar</button></>}<p>Caduca en 15 minutos. Al enlazarla arrancará sola cada vez que se encienda.</p>{fsOverlay}</main>
@@ -575,7 +585,7 @@ function ZoneView({zone,branch,onError,onEnded,audioUnlocked=false,active=true,l
 }
 function AdView({ad,branch,onError,onEnded,audioUnlocked=false,active=true,loopSingle=false,staticMode=false,playSignal=0,onPlaybackStatus,onReady}:{ad:Ad,branch:Branch,onError:()=>void,onEnded?:()=>void,audioUnlocked?:boolean,active?:boolean,loopSingle?:boolean,staticMode?:boolean,playSignal?:number,onPlaybackStatus?:(status:string)=>void,onReady?:()=>void}){
  const readyRef=useRef(false)
- useEffect(()=>{readyRef.current=false},[ad.id,ad.media_url,JSON.stringify(ad.design?.zones?.map(z=>z.media_url))])
+ useEffect(()=>{readyRef.current=false;const t=setTimeout(()=>{if(!readyRef.current){readyRef.current=true;onReady?.()}},2500);return()=>clearTimeout(t)},[ad.id,ad.media_url,JSON.stringify(ad.design?.zones?.map(z=>z.media_url))])
  const ready=()=>{if(!readyRef.current){readyRef.current=true;onReady?.()}}
  if(ad.design?.zones?.length){
   let videoUsed=false
@@ -583,7 +593,7 @@ function AdView({ad,branch,onError,onEnded,audioUnlocked=false,active=true,loopS
     const isVideo=z.kind==='video'&&Boolean(z.media_url)
     const primary=isVideo&&!videoUsed;if(primary)videoUsed=true
     const effectiveZone=isVideo&&!primary?{...z,kind:'image' as ZoneKind,media_url:z.poster_url||LOGO_URL}:z
-    return <ZoneView key={z.id} zone={effectiveZone} branch={branch} onError={primary||z.kind==='image'?onError:()=>{}} onEnded={primary?onEnded:undefined} audioUnlocked={audioUnlocked} active={active} loopSingle={loopSingle&&primary} staticMode={staticMode} playSignal={playSignal} onPlaybackStatus={primary?onPlaybackStatus:undefined} onReady={primary||z.kind==='image'?ready:undefined}/>
+    return <ZoneView key={z.id} zone={effectiveZone} branch={branch} onError={primary||z.kind==='image'?onError:()=>{}} onEnded={primary?onEnded:undefined} audioUnlocked={audioUnlocked} active={active} loopSingle={loopSingle&&primary} staticMode={staticMode} playSignal={playSignal} onPlaybackStatus={primary?onPlaybackStatus:undefined} onReady={ready}/>
   })}</div>
  }
  const main:Zone={id:'main',name:'Contenido',x:0,y:0,w:1080,h:ad.layout==='completa'?1920:1560,kind:ad.kind,title:ad.title,body:ad.body,link_url:ad.link_url,media_url:ad.media_url,media_path:ad.media_path,duration_seconds:ad.duration_seconds}
