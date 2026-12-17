@@ -376,6 +376,7 @@ button:active{transform:scale(.98)}
 .obsStage .videoFallback{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:36px;background:#fff;color:#0A1E4A;text-align:center;padding:64px}
 .obsStage .videoFallback img{width:min(520px,72%);max-height:260px;object-fit:contain}
 .obsStage .videoFallback p{font-size:36px;line-height:1.35;font-weight:700;margin:0}
+.videoHost{position:absolute;inset:0}.videoHost video{width:100%;height:100%}
 .obsStage .videoPlayer{position:relative;z-index:1;opacity:0;transition:opacity .35s ease;background:transparent}
 .obsStage .videoPlayer.ready{opacity:1}
 video::-webkit-media-controls,video::-webkit-media-controls-enclosure,video::-webkit-media-controls-panel,video::-webkit-media-controls-play-button,video::-webkit-media-controls-start-playback-button{display:none!important;-webkit-appearance:none}

@@ -2,7 +2,7 @@
 // Cachés versionadas: al subir VERSION se borran las anteriores en activate.
 // Regla de oro: el handler fetch SIEMPRE devuelve una Response válida,
 // nunca undefined ni respuestas vacías (ese fue el error del sw.js viejo).
-const VERSION = 'v11-ciclo';
+const VERSION = 'v12-video-fluido';
 const SCOPE = new URL(self.registration.scope).pathname;
 const SHELL = `obs-carteleria-shell-${VERSION}`;
 const MEDIA = `obs-carteleria-media-${VERSION}`;
@@ -83,29 +83,12 @@ async function rangeResponse(request, cached) {
   let end = match[2] ? parseInt(match[2], 10) : size - 1;
   if (Number.isNaN(start) || start >= size) { start = 0; end = size - 1; }
   end = Math.min(end, size - 1);
-  // Corte en streaming: nunca se carga el video completo en memoria por
-  // cada rango que pide el decodificador de la TV (eso trababa la imagen).
-  const reader = cached.body.getReader();
-  let skipped = 0; let remaining = end - start + 1;
-  const stream = new ReadableStream({
-    async pull(controller) {
-      while (remaining > 0) {
-        const { done, value } = await reader.read();
-        if (done) { controller.close(); return; }
-        let chunk = value;
-        if (skipped + chunk.byteLength <= start) { skipped += chunk.byteLength; continue; }
-        if (skipped < start) { chunk = chunk.subarray(start - skipped); skipped = start; }
-        if (chunk.byteLength > remaining) chunk = chunk.subarray(0, remaining);
-        remaining -= chunk.byteLength;
-        controller.enqueue(chunk);
-        if (remaining <= 0) { controller.close(); try { await reader.cancel(); } catch {} }
-        return;
-      }
-      controller.close();
-    },
-    cancel() { return reader.cancel(); },
-  });
-  return new Response(stream, {
+  // Corte con blob.slice: el navegador sirve ese pedazo desde disco sin
+  // leer el archivo desde el byte 0 en cada rango (eso trababa el arranque
+  // del video en cada ciclo, porque el decodificador pide rangos salteados).
+  const blob = await cached.blob();
+  const slice = blob.slice(start, end + 1);
+  return new Response(slice, {
     status: 206,
     headers: {
       'Content-Type': cached.headers.get('content-type') || 'application/octet-stream',

@@ -94,10 +94,10 @@ test('Matriz capa viva: todas las plantillas y zonas, hora visible sin truncar n
 
 test('Video TV: autoplay silencioso, sin icono, ended/error/atasco avanza',()=>{
  assert.match(app,/function VideoZone/)
- assert.match(app,/autoPlay=\{active\} muted playsInline preload="auto" loop=\{loopSingle\} controls=\{false\}/)
+ assert.match(app,/videoPool/);assert.match(app,/bufferedAhead/);assert.match(app,/prerolled/)
  assert.match(app,/webkit-playsinline/)
- assert.match(app,/onEnded=\{handleEnded\}/);assert.match(app,/requestVideoFrameCallback/)
- assert.match(app,/onError=\{\(\)=>\{if\(active&&state\.current\.retries<5\)retry\(\)/)
+ assert.match(app,/addEventListener\('ended',onEndedEv\)/);assert.match(app,/requestVideoFrameCallback/)
+ assert.match(app,/addEventListener\('error',onErrorEv\)/)
  assert.match(app,/buffering\?15000:6000/)
  assert.match(app,/onError=\{isActive\?handlePlaybackError/);assert.match(app,/onEnded=\{isActive\?advance:undefined\}/)
  assert.doesNotMatch(app,/v\.load\(\)|retrySrc|obs_retry/)
@@ -110,7 +110,7 @@ test('Video TV: autoplay silencioso, sin icono, ended/error/atasco avanza',()=>{
  assert.doesNotMatch(app,/await cacheProgramMedia/)
 })
 test('SW video: caché v7, rangos, URL firmada caducada no bloquea',()=>{
- assert.match(sw,/v11-ciclo/);assert.match(sw,/GET_VERSION/)
+ assert.match(sw,/v12-video-fluido/);assert.match(sw,/GET_VERSION/)
  assert.match(sw,/mediaCacheKey/)
  assert.match(sw,/validCached/)
  assert.match(sw,/hit\.status !== 200/)
@@ -133,7 +133,7 @@ test('Video estable: watchdog 5 reintentos, precarga secuencial, estado en Panta
  assert.match(app,/welcomeUntil/)
  assert.match(app,/Solo se permite un video por anuncio/)
  assert.match(sw,/inFlightMedia/)
- assert.match(sw,/ReadableStream/)
+ assert.match(sw,/blob\.slice/)
  assert.doesNotMatch(sw,/cached\.clone\(\)\.blob\(\)/)
 })
 

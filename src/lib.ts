@@ -5,8 +5,8 @@ export type Screen={id:string;branch_id:string;name:string;rotation:number;last_
 export type ZoneKind='empty'|'image'|'video'|'qr'|'text'|'live'|'welcome'
 export type LiveConfig={logo:boolean;branch:boolean;time:boolean;date:boolean;open:boolean;countdown:boolean;countdown_label:string;countdown_date:string;notice:boolean;notice_text:string;whatsapp:boolean;redazul:boolean;redazul_text:string;weather:boolean}
 export const defaultLive=():LiveConfig=>({logo:true,branch:true,time:true,date:true,open:true,countdown:false,countdown_label:'Aniversario OBS',countdown_date:'2027-03-17',notice:false,notice_text:'Pregunta por envío a domicilio',whatsapp:true,redazul:false,redazul_text:'Red Azul: pregunta por tus puntos',weather:false})
-export const APP_VERSION='1.7.6'
-export const SW_VERSION='v11-ciclo'
+export const APP_VERSION='1.7.7'
+export const SW_VERSION='v12-video-fluido'
 export const LOGO_URL=logoObs
 export const DIAGNOSTIC_VIDEO_URL=`${import.meta.env.BASE_URL}assets/diagnostico-obs.mp4`
 export const TV_URL=()=>new URL(`${import.meta.env.BASE_URL}tv`,location.origin).href
@@ -57,7 +57,7 @@ export function openState(b:Branch){const d=mxNow();if((b.closures||[]).includes
 export function timeLabel(){return new Intl.DateTimeFormat('es-MX',{timeZone:'America/Mexico_City',weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'}).format(new Date())}
 export function adState(a:Ad){const t=mxDate();if(a.paused)return'Pausado';if(a.ends_on&&a.ends_on<t)return'Vencido';if(a.starts_on&&a.starts_on>t)return'Programado';return'Al aire'}
 export const MAX_MEDIA_BYTES=50*1024*1024
-export const MAX_VIDEO_SECONDS=Math.floor(MAX_MEDIA_BYTES*8/(8_000_000+160_000))
+export const MAX_VIDEO_SECONDS=Math.floor(MAX_MEDIA_BYTES*8/(5_000_000+128_000))
 export function validateFile(f:File){if(f.type.startsWith('image/')&&f.size>MAX_MEDIA_BYTES)return'La imagen pesa más de 50 MB. Expórtala más ligera y vuelve a subirla.';if(!f.type.startsWith('image/')&&!f.type.startsWith('video/'))return'Sube una imagen JPG/PNG/WebP o un video. El video se convierte aquí a MP4 H.264 para la TV.';return''}
 
 export function zoneHasContent(z:Zone){if(z.kind==='image'||z.kind==='video')return Boolean(z.media_url);if(z.kind==='qr')return Boolean(z.title?.trim()&&z.link_url?.trim());if(z.kind==='text')return Boolean(z.title?.trim()||z.body?.trim());return z.kind==='live'||z.kind==='welcome'}

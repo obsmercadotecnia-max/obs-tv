@@ -8,7 +8,7 @@ test('logo carga en panel, TV y diagnóstico; TV muestra versión y dos capas',a
  await expect(page.locator('header img')).toBeVisible()
  expect(await page.locator('header img').evaluate((i:HTMLImageElement)=>i.naturalWidth)).toBeGreaterThan(0)
  await page.goto('/tv')
- await expect(page.locator('[data-tv-version]')).toContainText('v1.7.6')
+ await expect(page.locator('[data-tv-version]')).toContainText('v1.7.7')
  await expect(page.locator('[data-tv-layer]')).toHaveCount(2)
  expect(await page.locator('.fsOverlay img').evaluate((i:HTMLImageElement)=>i.naturalWidth)).toBeGreaterThan(0)
  await page.goto('/tv?diagnostico=1')
@@ -31,7 +31,7 @@ test('Service Worker v7 sirve rangos de video en streaming',async({page})=>{
   return {status:res.status,range:res.headers.get('content-range'),length:buf.byteLength,caches:await caches.keys()}
  })
  expect(result.status).toBe(206);expect(result.length).toBe(100);expect(result.range).toMatch(/^bytes 100-199\//)
- expect(result.caches.some((c:string)=>c.includes('v11-ciclo'))).toBeTruthy()
+ expect(result.caches.some((c:string)=>c.includes('v12-video-fluido'))).toBeTruthy()
 })
 
 test('subir video lo convierte, crea póster y la miniatura no reproduce video',async({page})=>{
@@ -112,7 +112,7 @@ test('TVs débiles (Roku/Tizen/webOS/Fire TV) entran en modo ligero sin sucursal
   const page=await ctx.newPage()
   await page.goto('/tv?compat=1')
   await expect(page.locator('[data-tv-version]')).toContainText('modo ligero')
-  await expect(page.locator('[data-tv-layer]')).toHaveCount(1)
+  await expect(page.locator('[data-tv-layer]')).toHaveCount(2)
   await expect(page.locator('body')).not.toContainText('Bienvenido a OBS Lázaro Cárdenas')
   await ctx.close()
  }
@@ -126,4 +126,16 @@ test('ciclo TV avanza desde bienvenida a QR y texto sin atorarse',async({page})=
  await expect(active).toContainText('Cotiza por WhatsApp',{timeout:15000})
  await expect(active).toContainText('Pinturas Osel',{timeout:15000})
  await expect(active).toContainText('Bienvenido a OBS',{timeout:15000})
+})
+
+test('video del ciclo reusa el mismo elemento y entra con buffer en cada vuelta',async({page})=>{
+ await page.goto('/tv?demo-video=1')
+ const active=page.locator('[data-tv-layer].active')
+ await page.waitForFunction(()=>{const v=document.querySelector('[data-tv-layer].active video') as HTMLVideoElement|null;return Boolean(v&&!v.paused&&v.currentTime>0.2)},{timeout:20000})
+ await page.evaluate(()=>{(window as any).__obsCycleVideo=document.querySelector('[data-tv-layer].active video')})
+ // Vuelta completa: video -> texto -> video (mismo archivo) -> texto -> video
+ await expect(active).toContainText('Pinturas Osel',{timeout:20000})
+ await page.waitForFunction(()=>{const v=document.querySelector('[data-tv-layer].active video') as HTMLVideoElement|null;return Boolean(v&&!v.paused&&v.currentTime>0.2)},{timeout:20000})
+ const second=await page.evaluate(()=>{const v=document.querySelector('[data-tv-layer].active video') as HTMLVideoElement;let ahead=0;for(let i=0;i<v.buffered.length;i++)ahead=Math.max(ahead,v.buffered.end(i)-v.currentTime);return {same:(window as any).__obsCycleVideo===v,readyState:v.readyState,ahead,error:v.error?.code||0}})
+ expect(second.same).toBeTruthy();expect(second.readyState).toBeGreaterThanOrEqual(3);expect(second.ahead).toBeGreaterThan(1);expect(second.error).toBe(0)
 })

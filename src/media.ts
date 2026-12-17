@@ -4,7 +4,7 @@ export type PreparedVideo={file:File,duration:number,width:number,height:number,
 export type PreparedImage={original:File,optimized:File,backdrop:File,width:number,height:number,warning:string}
 
 const even=(n:number)=>Math.max(2,Math.round(n/2)*2)
-const exportHelp='Este navegador no pudo convertirlo. Expórtalo en CapCut o HandBrake como MP4 H.264 (AVC), High Profile nivel 4.1 o menor, yuv420p, máximo 1080×1920 vertical o 1920×1080 horizontal, 30 fps, unos 8 Mbps, audio AAC y Fast Start/Web Optimized; luego vuelve a subirlo.'
+const exportHelp='Este navegador no pudo convertirlo. Expórtalo en CapCut o HandBrake como MP4 H.264 (AVC), High Profile nivel 4.1 o menor, yuv420p, máximo 1080×1920 vertical o 1920×1080 horizontal, 30 fps, unos 5 Mbps, audio AAC y Fast Start/Web Optimized; luego vuelve a subirlo.'
 
 async function mediabunny(){
  const mb=await import('mediabunny')
@@ -28,9 +28,11 @@ export async function inspectVideo(file:File){
  }finally{input.dispose()}
 }
 
-function targetSize(width:number,height:number){
+function targetSize(width:number,height:number,zone?:Zone){
  const portrait=height>=width
- const maxW=portrait?1080:1920,maxH=portrait?1920:1080
+ // Nunca codificar más grande que la zona donde se va a ver: una zona de
+ // 540 px con video de 1080 solo gasta red y decodificador de la TV.
+ const maxW=Math.min(portrait?1080:1920,zone?zone.w:1920),maxH=Math.min(portrait?1920:1080,zone?zone.h:1920)
  const scale=Math.min(1,maxW/width,maxH/height)
  return {width:even(width*scale),height:even(height*scale)}
 }
@@ -50,7 +52,7 @@ export async function videoPoster(file:File,zone?:Zone):Promise<File>{
   const track=await input.getPrimaryVideoTrack();if(!track)throw new Error('Video sin pista para miniatura.')
   const duration=await input.computeDuration([track])
   const sink=new mb.CanvasSink(track)
-  const wrapped=await sink.getCanvas(Math.min(1,Math.max(0,duration/2)))||await sink.getCanvas(0)
+  const wrapped=await sink.getCanvas(Math.min(.2,duration/2))||await sink.getCanvas(0)
   if(!wrapped)throw new Error('No se pudo sacar la imagen fija del video.')
   const src=wrapped.canvas
   const maxW=zone?zone.w:540,maxH=zone?zone.h:960
@@ -65,12 +67,12 @@ export async function prepareVideoForTv(file:File,zone:Zone,onProgress:(pct:numb
  onProgress(2,'Leyendo las pistas reales del video…')
  const info=await inspectVideo(file)
  if(!info.canDecode||(info.audio&&!info.audio.canDecode))throw new Error(`Este navegador no puede decodificar la pista ${info.codec||'desconocida'}${info.audio?`/${info.audio.codec||'audio'}`:''}. `+exportHelp)
- if(info.duration>MAX_VIDEO_SECONDS)throw new Error(`El video dura ${Math.ceil(info.duration)} s. A unos 8 Mbps, el máximo para quedar debajo de 50 MB es ${MAX_VIDEO_SECONDS} s. Recórtalo y vuelve a subirlo.`)
- const size=targetSize(info.width,info.height)
- const bitrate=Math.round(Math.min(8_000_000,Math.max(1_500_000,size.width*size.height*30*.13)))
+ if(info.duration>MAX_VIDEO_SECONDS)throw new Error(`El video dura ${Math.ceil(info.duration)} s. A unos 5 Mbps, el máximo para quedar debajo de 50 MB es ${MAX_VIDEO_SECONDS} s. Recórtalo y vuelve a subirlo.`)
+ const size=targetSize(info.width,info.height,zone)
+ const bitrate=Math.round(Math.min(5_000_000,Math.max(1_200_000,size.width*size.height*30*.075)))
  const mb=await mediabunny()
  const canVideo=await mb.canEncodeVideo('avc',{width:size.width,height:size.height,quality:new mb.Quality({bitrate,bitrateMode:'variable'}),frameRate:30})
- const canAudio=!info.audio||await mb.canEncodeAudio('aac',{numberOfChannels:Math.min(2,info.audio.channels||2),sampleRate:48000,quality:new mb.Quality({bitrate:160_000})})
+ const canAudio=!info.audio||await mb.canEncodeAudio('aac',{numberOfChannels:Math.min(2,info.audio.channels||2),sampleRate:48000,quality:new mb.Quality({bitrate:128_000})})
  if(!canVideo||!canAudio)throw new Error(exportHelp)
  const input=new mb.Input({source:new mb.BlobSource(file),formats:mb.ALL_FORMATS})
  const target=new mb.BufferTarget()
@@ -79,7 +81,7 @@ export async function prepareVideoForTv(file:File,zone:Zone,onProgress:(pct:numb
  try{
   const conversion=await mb.Conversion.init({input,output,
    video:{codec:'avc',width:size.width,height:size.height,fit:'contain',frameRate:30,quality:new mb.Quality({bitrate,bitrateMode:'variable'}),keyFrameInterval:2,forceTranscode:true,allowTransformationMetadata:false,alpha:'discard'},
-   audio:info.audio?{codec:'aac',numberOfChannels:Math.min(2,info.audio.channels||2),sampleRate:48000,quality:new mb.Quality({bitrate:160_000}),forceTranscode:true}:{discard:true},
+   audio:info.audio?{codec:'aac',numberOfChannels:Math.min(2,info.audio.channels||2),sampleRate:48000,quality:new mb.Quality({bitrate:128_000}),forceTranscode:true}:{discard:true},
   })
   const discarded=conversion.discardedTracks.filter((t:any)=>t.reason!=='discarded_by_user')
   if(!conversion.isValid||discarded.length)throw new Error(exportHelp)

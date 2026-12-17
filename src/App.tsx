@@ -12,6 +12,10 @@ let demoAds:Ad[]=[
 {id:'demo-qr',kind:'qr',title:'Cotiza por WhatsApp',body:'Escanea y mándanos tu lista de material.',link_url:'https://wa.me/524434719644',media_url:'',media_path:'',layout:'franja',design:{...designFromTemplate('franja'),zones:designFromTemplate('franja').zones.map((z,i)=>i===0?{...z,kind:'qr' as ZoneKind,title:'Cotiza por WhatsApp',body:'Escanea y mándanos tu lista de material.',link_url:'https://wa.me/524434719644'}:z)},duration_seconds:3,sort_order:1,paused:false,starts_on:null,ends_on:null,deleted_at:null,branch_ids:demoBranches.map(b=>b.id)},
 {id:'demo-text',kind:'qr',title:'Pinturas Osel · Sika · Panel Rey',body:'Cotización exacta por WhatsApp.',link_url:'',media_url:'',media_path:'',layout:'completa',design:{...designFromTemplate('completa'),zones:designFromTemplate('completa').zones.map(z=>({...z,kind:'text' as ZoneKind,title:'Pinturas Osel · Sika · Panel Rey',body:'Cotización exacta por WhatsApp.'}))},duration_seconds:3,sort_order:2,paused:false,starts_on:null,ends_on:null,deleted_at:null,branch_ids:demoBranches.map(b=>b.id)}]
 demoAds[0].design!.zones[0]={...demoAds[0].design!.zones[0],kind:'qr',title:demoAds[0].title,body:demoAds[0].body,link_url:demoAds[0].link_url}
+if(typeof location!=='undefined'&&new URLSearchParams(location.search).get('demo-video')==='1'){
+ const vz=(title:string)=>({id:title,kind:'video' as const,title,body:'',link_url:'',media_url:DIAGNOSTIC_VIDEO_URL,media_path:'',layout:'completa' as const,duration_seconds:4,sort_order:0,paused:false,starts_on:null,ends_on:null,deleted_at:null,branch_ids:demoBranches.map(b=>b.id),design:{...designFromTemplate('completa'),zones:designFromTemplate('completa').zones.map(z=>({...z,kind:'video' as ZoneKind,media_url:DIAGNOSTIC_VIDEO_URL,duration_seconds:4}))}})
+ demoAds=[vz('Video A'),{...demoAds[2],duration_seconds:3},vz('Video B')]
+}
 let demoScreens:Screen[]=[]
 const uid=()=>{try{return crypto.randomUUID()}catch{return 'id-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10)}}
 
@@ -152,7 +156,7 @@ function AdWizard({ad,ads,branches,close,save,saveAndPublish}:any){
     <h3>{zone.name} · {zone.w}×{zone.h}</h3><p className="hint">Diseña esta zona a {zone.w}×{zone.h} px para que no se recorte.</p>
     <div className="chips">{([['image','Imagen'],['video','Video'],['qr','QR'],['text','Texto'],['welcome','Bienvenida'],['live','Capa viva']] as [ZoneKind,string][]).filter(([k])=>allowedKinds(zone).includes(k)).map(([k,l])=><button key={k} className={zone.kind===k?'primary':''} onClick={()=>{if(k==='video'&&a.design!.zones.some((z,i)=>i!==selected&&z.kind==='video'&&z.media_url))return alert('Solo se permite un video por anuncio: muchas TVs no reproducen dos a la vez.');patchZone({kind:k})}}>{l}</button>)}</div>
     {(zone.kind==='image'||zone.kind==='video')&&<label className="uploadBox">Subir {zone.kind==='video'?'video MP4':'imagen'} para esta zona<input type="file" accept={zone.kind==='video'?'video/*':'image/jpeg,image/png,image/webp'} onChange={e=>{const f=e.target.files?.[0];if(f)upload(f)}}/></label>}
-    {(busy||notice)&&<div className="uploadProgress" role="status"><p>{busy||notice}</p>{busy&&progress>0&&<progress max="100" value={progress}>{progress}%</progress>}</div>}{zone.kind==='video'&&<p className="hint">Se convierte aquí a MP4 H.264 High 4.1, 30 fps y AAC. Máximo {MAX_VIDEO_SECONDS} s para quedar debajo de 50 MB.</p>}{zone.media_url&&<p className="hint">Archivo listo en esta zona.</p>}
+    {(busy||notice)&&<div className="uploadProgress" role="status"><p>{busy||notice}</p>{busy&&progress>0&&<progress max="100" value={progress}>{progress}%</progress>}</div>}{zone.kind==='video'&&<p className="hint">Se convierte aquí a MP4 H.264 High 4.1, 30 fps, unos 5 Mbps y AAC. Máximo {MAX_VIDEO_SECONDS} s para quedar debajo de 50 MB.</p>}{zone.media_url&&<p className="hint">Archivo listo en esta zona.</p>}
     {(zone.kind==='image'||zone.kind==='video')&&zone.media_url&&<><h4>Encuadre</h4><div className="chips">
       <button className={(zone.fit||'contain')==='contain'?'primary':''} onClick={()=>patchZone({fit:'contain'})}>Ajustar</button>
       <button className={zone.fit==='cover'?'primary':''} onClick={()=>patchZone({fit:'cover'})}>Rellenar</button></div>
@@ -294,9 +298,11 @@ async function cacheOneMedia(url:string):Promise<boolean>{
  }catch{return false}
 }
 async function downloadProgramComplete(data:any):Promise<boolean>{
- const urls=[LOGO_URL,...(data?.items||[]).flatMap(adMediaUrls),data?.branch?.photo_url].filter(Boolean)
- for(const url of [...new Set(urls)]){if(!await cacheOneMedia(url))return false}
- return true
+ // Siguiente anuncio primero y sin detenerse en el primer fallo: un archivo
+ // lento no debe dejar sin precargar los demás del ciclo.
+ let all=true
+ for(const url of orderedPreloadUrls(data,0)){if(!await cacheOneMedia(url))all=false}
+ return all
 }
 function Diagnostic(){
  const [info,setInfo]=useState<any>({});const [stats,setStats]=useState<any>({})
@@ -419,7 +425,7 @@ function TV(){
  const advance=useCallback(()=>{
    if(items.length<=1||fading)return
    if(!compat&&!nextSlot.ready){pendingAdvance.current=true;reportPlayback('cargando siguiente');return}
-   pendingAdvance.current=false;setFading(true);setPlaySignal(x=>x+1)
+   pendingAdvance.current=false;setFading(true)
    const incoming=1-activeSlot,outgoing=activeSlot,incomingIndex=slots[incoming].index
    setActiveSlot(incoming)
    setTimeout(()=>{
@@ -437,6 +443,11 @@ function TV(){
    timer.current=setTimeout(advance,seconds*1000);return()=>clearTimeout(timer.current)
  },[ad?.id,activeSlot,items.length,advance,sendHeartbeat])
  useEffect(()=>{const t=setInterval(()=>sendHeartbeat(ad?.title||'Bienvenida',statusRef.current,true),30000);return()=>clearInterval(t)},[ad?.title,sendHeartbeat])
+ const activeIndex=slots[activeSlot].index
+ useEffect(()=>{if(compat||!items.length)return;let alive=true
+  ;(async()=>{for(const url of orderedPreloadUrls(program,activeIndex)){if(!alive)return;await cacheOneMedia(url)}})()
+  return()=>{alive=false}
+ },[compat,itemsKey,activeIndex])
  const handlePlaybackError=useCallback(()=>{
    reportPlayback('no compatible, saltando')
    if(items.length<=1){setWelcomeUntil(Date.now()+15000);setTimeout(()=>{setWelcomeUntil(0);setSlots(prev=>prev.map((s,i)=>i===activeSlot?{...s,key:Date.now(),ready:false}:s))},15000);return}
@@ -462,7 +473,7 @@ function TV(){
    </div>
  }
  return <main className={`tv${isFs?' isFs':''}${compat?' compat':''}`}>
-  {compat?renderSlot(slots[activeSlot],activeSlot):slots.map(renderSlot)}
+  {slots.map(renderSlot)}
   {statusPill}
   {fsOverlay}
  </main>
@@ -496,29 +507,111 @@ function Welcome({branch,width=1080,height=1920}:{branch:Branch,width?:number,he
   {pills}{date}
  </section>
 }
+// Pool de elementos <video> por URL: el mismo elemento (con su buffer y su
+// decodificador ya calientes) se reusa en cada vuelta del ciclo. Antes cada
+// ciclo recreaba el elemento y la TV volvía a descargar/decodificar desde
+// cero: por eso se trababa al iniciar SIEMPRE, no solo la primera vez.
+const videoPool=new Map<string,HTMLVideoElement>()
+function pooledVideo(url:string):HTMLVideoElement{
+ let v=videoPool.get(url)
+ if(v&&!v.parentNode){videoPool.delete(url);videoPool.set(url,v);return v}
+ if(v){const extra=document.createElement('video');extra.src=url;extra.preload='auto';extra.muted=true;extra.defaultMuted=true;extra.playsInline=true;extra.controls=false;extra.disablePictureInPicture=true;return extra}
+ v=document.createElement('video')
+ v.src=url;v.preload='auto';v.muted=true;v.defaultMuted=true;v.playsInline=true
+ v.controls=false;v.disablePictureInPicture=true
+ v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');v.setAttribute('x5-playsinline','')
+ videoPool.set(url,v)
+ while(videoPool.size>4){const k=videoPool.keys().next().value as string;if(k===url)break;const old=videoPool.get(k)!;videoPool.delete(k);try{old.pause();old.removeAttribute('src');old.load()}catch{/* ya liberado */}}
+ return v
+}
+function bufferedAhead(v:HTMLVideoElement):number{
+ try{for(let i=0;i<v.buffered.length;i++)if(v.buffered.start(i)<=v.currentTime+.1&&v.buffered.end(i)>v.currentTime)return v.buffered.end(i)-v.currentTime}catch{/* sin buffer reportado */}
+ return 0
+}
 function VideoZone({zone,onError,onEnded,audioUnlocked=false,active=true,loopSingle=false,playSignal=0,onPlaybackStatus,onReady}:{zone:Zone,onError:()=>void,onEnded?:()=>void,audioUnlocked?:boolean,active?:boolean,loopSingle?:boolean,playSignal?:number,onPlaybackStatus?:(status:string)=>void,onReady?:()=>void}){
- const videoRef=useRef<HTMLVideoElement>(null)
+ const hostRef=useRef<HTMLDivElement>(null)
+ const videoRef=useRef<HTMLVideoElement|null>(null)
  const [ready,setReady]=useState(false);const [failed,setFailed]=useState(false)
- const state=useRef({retries:0,lastTime:0,lastProgress:Date.now(),failed:false,ended:false,started:false,ready:false})
+ const state=useRef({retries:0,lastTime:0,lastProgress:Date.now(),failed:false,ended:false,started:false,ready:false,prerolled:false})
+ const activeRef=useRef(active);activeRef.current=active
  const report=useCallback((status:string)=>onPlaybackStatus?.(status),[onPlaybackStatus])
  const markReady=useCallback(()=>{if(state.current.ready)return;state.current.ready=true;setReady(true);onReady?.()},[onReady])
- const fail=useCallback(()=>{if(state.current.failed||!active)return;state.current.failed=true;setFailed(true);report('no compatible, saltando');setTimeout(()=>onError(),1200)},[onError,active,report])
+ const fail=useCallback(()=>{if(state.current.failed||!activeRef.current)return;state.current.failed=true;setFailed(true);report('no compatible, saltando');setTimeout(()=>onError(),1200)},[onError,report])
  const attempt=useCallback(()=>{
   const v=videoRef.current;if(!v||state.current.failed)return
-  v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');v.setAttribute('x5-playsinline','')
-  if(!active){v.muted=true;v.pause();return}
+  if(!activeRef.current){
+   // Pre-roll en la capa oculta: reproduce en silencio hasta el primer
+   // cuadro y pausa ahí. Al entrar en pantalla ya está decodificado y
+   // con buffer, no arranca de cero frente al cliente.
+   v.muted=true
+   if(!state.current.prerolled){const p=v.play();if(p&&p.catch)p.catch(()=>{/* precarga sigue con preload=auto */})}
+   return
+  }
   v.volume=Math.min(1,Math.max(0,zone.volume??0.7))
   const wantAudio=Boolean(zone.audio&&audioUnlocked)
   v.defaultMuted=!wantAudio;v.muted=!wantAudio
-  // Nunca load() ni cambio de fuente mientras carga o reproduce.
+  if(v.ended||(isFinite(v.duration)&&v.duration>0&&v.currentTime>=v.duration-.05))v.currentTime=0
   const p=v.play();if(p&&p.catch)p.catch(()=>{v.muted=true;const q=v.play();if(q&&q.catch)q.catch(()=>report('esperando reproducción'))})
- },[zone.audio,zone.volume,audioUnlocked,active,report])
+ },[zone.audio,zone.volume,audioUnlocked,report])
  const retry=useCallback(()=>{
   if(state.current.failed)return
   state.current.retries++;state.current.lastProgress=Date.now();report(`reintentando ${state.current.retries}/5`);attempt()
  },[attempt,report])
- useEffect(()=>{state.current={retries:0,lastTime:0,lastProgress:Date.now(),failed:false,ended:false,started:false,ready:false};setReady(false);setFailed(false)},[zone.media_url])
- useEffect(()=>{attempt()},[attempt,playSignal,zone.media_url])
+ // Montar el elemento del pool (nunca se recrea entre ciclos).
+ useEffect(()=>{
+  const host=hostRef.current;if(!host||!zone.media_url)return
+  const v=pooledVideo(zone.media_url);videoRef.current=v
+  v.className='zoneMedia videoPlayer';v.dataset.videoZone='1'
+  v.style.objectFit=zone.fit||'contain';v.style.objectPosition=zone.focus||'center'
+  if(zone.poster_url)v.poster=zone.poster_url
+  v.loop=loopSingle
+  state.current={retries:0,lastTime:0,lastProgress:Date.now(),failed:false,ended:false,started:false,ready:false,prerolled:false}
+  setReady(false);setFailed(false)
+  const checkReady=()=>{
+   // Listo de verdad: primer cuadro decodificado Y buffer por delante
+   // (o todo el video si es corto). loadeddata solo no basta: entraba en
+   // pantalla y se trababa a los pocos cuadros en cada ciclo.
+   const need=isFinite(v.duration)&&v.duration>0?Math.min(4,Math.max(1,v.duration-.2)):4
+   if(v.readyState>=3&&bufferedAhead(v)>=need){markReady();return true}
+   if(v.readyState>=4){markReady();return true}
+   return false
+  }
+  const onPlaying=()=>{
+   state.current.started=true;state.current.lastProgress=Date.now();checkReady()
+   if(!activeRef.current&&!state.current.prerolled){
+    state.current.prerolled=true
+    const rvfc=(v as any).requestVideoFrameCallback
+    const pauseAtStart=()=>{if(!activeRef.current){v.pause();if(v.currentTime>.4)v.currentTime=0}}
+    if(rvfc)rvfc.call(v,pauseAtStart);else setTimeout(pauseAtStart,120)
+   }
+   if(activeRef.current)report('reproduciendo')
+  }
+  const onEndedEv=()=>{if(loopSingle)return;if(state.current.ended)return;state.current.ended=true;report('reproduciendo');onEnded?.()}
+  const onErrorEv=()=>{if(activeRef.current&&state.current.retries<5)retry();else if(activeRef.current)fail();else markReady()}
+  const onWait=()=>{if(activeRef.current)report('cargando')}
+  const onProgress=()=>checkReady()
+  v.addEventListener('playing',onPlaying);v.addEventListener('canplaythrough',onProgress)
+  v.addEventListener('progress',onProgress);v.addEventListener('loadeddata',onProgress)
+  v.addEventListener('ended',onEndedEv);v.addEventListener('error',onErrorEv)
+  v.addEventListener('waiting',onWait);v.addEventListener('stalled',onWait)
+  host.appendChild(v)
+  if(v.readyState>=2)checkReady()
+  attempt()
+  return()=>{
+   v.removeEventListener('playing',onPlaying);v.removeEventListener('canplaythrough',onProgress)
+   v.removeEventListener('progress',onProgress);v.removeEventListener('loadeddata',onProgress)
+   v.removeEventListener('ended',onEndedEv);v.removeEventListener('error',onErrorEv)
+   v.removeEventListener('waiting',onWait);v.removeEventListener('stalled',onWait)
+   // Se pausa y se regresa al inicio, pero NO se quita el src ni se llama
+   // load(): el buffer queda vivo en el pool para la siguiente vuelta.
+   try{v.pause();if(v.currentTime>0)v.currentTime=0}catch{/* sigue en pool */}
+   if(v.parentNode===host)host.removeChild(v)
+   if(videoRef.current===v)videoRef.current=null
+  }
+ },[zone.media_url])
+ useEffect(()=>{const v=videoRef.current;if(v){v.loop=loopSingle;v.style.objectFit=zone.fit||'contain';v.style.objectPosition=zone.focus||'center'}},[loopSingle,zone.fit,zone.focus])
+ useEffect(()=>{if(ready&&videoRef.current)videoRef.current.classList.add('ready')},[ready])
+ useEffect(()=>{attempt()},[attempt,active,playSignal])
  useEffect(()=>{
   if(!active)return
   const t=setInterval(()=>{
@@ -535,23 +628,8 @@ function VideoZone({zone,onError,onEnded,audioUnlocked=false,active=true,loopSin
   },1000)
   return()=>clearInterval(t)
  },[retry,fail,active,zone.media_url,report])
- const firstFrame=()=>{
-   const v=videoRef.current;if(!v)return
-   const done=()=>{markReady();if(!active)v.pause()}
-   const rvfc=(v as any).requestVideoFrameCallback
-   if(rvfc)rvfc.call(v,()=>done());else done()
- }
- const handleEnded=()=>{if(loopSingle)return;if(state.current.ended)return;state.current.ended=true;report('reproduciendo');onEnded?.()}
  const fallback=<div className="videoFallback">{zone.poster_url?<img src={zone.poster_url} alt=""/>:<img src={LOGO_URL} alt="OBS"/>}{failed&&<p>Video no compatible con esta pantalla.<br/>Usa MP4 H.264 (AVC) con audio AAC.</p>}</div>
- return <div className="zoneMediaWrap">{fallback}
-  <video ref={videoRef} className={`zoneMedia videoPlayer${ready?' ready':''}`} data-video-zone="1"
-   style={{objectFit:zone.fit||'contain',objectPosition:zone.focus||'center'}}
-   src={zone.media_url} poster={zone.poster_url||undefined} autoPlay={active} muted playsInline preload="auto" loop={loopSingle} controls={false} disablePictureInPicture
-   onLoadedData={firstFrame} onCanPlay={()=>{firstFrame();attempt()}}
-   onPlaying={()=>{markReady();state.current.started=true;state.current.lastProgress=Date.now();report('reproduciendo')}}
-   onWaiting={()=>report('cargando')} onStalled={()=>report('cargando')}
-   onEnded={handleEnded} onError={()=>{if(active&&state.current.retries<5)retry();else if(active)fail();else markReady()}}/>
- </div>
+ return <div className="zoneMediaWrap">{fallback}<div ref={hostRef} className="videoHost"/></div>
 }
 function ImageZone({zone,onError,onReady,active=true}:{zone:Zone,onError:()=>void,onReady?:()=>void,active?:boolean}){
  const imgRef=useRef<HTMLImageElement>(null);const [ready,setReady]=useState(false)
@@ -585,7 +663,15 @@ function ZoneView({zone,branch,onError,onEnded,audioUnlocked=false,active=true,l
 }
 function AdView({ad,branch,onError,onEnded,audioUnlocked=false,active=true,loopSingle=false,staticMode=false,playSignal=0,onPlaybackStatus,onReady}:{ad:Ad,branch:Branch,onError:()=>void,onEnded?:()=>void,audioUnlocked?:boolean,active?:boolean,loopSingle?:boolean,staticMode?:boolean,playSignal?:number,onPlaybackStatus?:(status:string)=>void,onReady?:()=>void}){
  const readyRef=useRef(false)
- useEffect(()=>{readyRef.current=false;const t=setTimeout(()=>{if(!readyRef.current){readyRef.current=true;onReady?.()}},2500);return()=>clearTimeout(t)},[ad.id,ad.media_url,JSON.stringify(ad.design?.zones?.map(z=>z.media_url))])
+ const hasMedia=Boolean(ad.design?.zones?.some(z=>['image','video'].includes(z.kind)&&z.media_url)||(['image','video'].includes(ad.kind)&&ad.media_url))
+ useEffect(()=>{readyRef.current=false
+  // Sin medio principal (bienvenida/QR/texto/capa viva) listo al instante.
+  // Con video/imagen NO hay temporizador ciego: antes a los 2.5 s —o en
+  // cuanto la capa viva avisaba— el anuncio se marcaba listo aunque el
+  // video siguiera cargando, y entraba trabado en cada ciclo. El watchdog
+  // de la TV (8 s) sigue evitando que el ciclo se atore para siempre.
+  if(!hasMedia){readyRef.current=true;onReady?.()}
+ },[ad.id,ad.media_url,hasMedia,JSON.stringify(ad.design?.zones?.map(z=>z.media_url))])
  const ready=()=>{if(!readyRef.current){readyRef.current=true;onReady?.()}}
  if(ad.design?.zones?.length){
   let videoUsed=false
@@ -593,11 +679,11 @@ function AdView({ad,branch,onError,onEnded,audioUnlocked=false,active=true,loopS
     const isVideo=z.kind==='video'&&Boolean(z.media_url)
     const primary=isVideo&&!videoUsed;if(primary)videoUsed=true
     const effectiveZone=isVideo&&!primary?{...z,kind:'image' as ZoneKind,media_url:z.poster_url||LOGO_URL}:z
-    return <ZoneView key={z.id} zone={effectiveZone} branch={branch} onError={primary||z.kind==='image'?onError:()=>{}} onEnded={primary?onEnded:undefined} audioUnlocked={audioUnlocked} active={active} loopSingle={loopSingle&&primary} staticMode={staticMode} playSignal={playSignal} onPlaybackStatus={primary?onPlaybackStatus:undefined} onReady={ready}/>
+    return <ZoneView key={z.id} zone={effectiveZone} branch={branch} onError={primary||z.kind==='image'?onError:()=>{}} onEnded={primary?onEnded:undefined} audioUnlocked={audioUnlocked} active={active} loopSingle={loopSingle&&primary} staticMode={staticMode} playSignal={playSignal} onPlaybackStatus={primary?onPlaybackStatus:undefined} onReady={primary||z.kind==='image'?ready:undefined}/>
   })}</div>
  }
  const main:Zone={id:'main',name:'Contenido',x:0,y:0,w:1080,h:ad.layout==='completa'?1920:1560,kind:ad.kind,title:ad.title,body:ad.body,link_url:ad.link_url,media_url:ad.media_url,media_path:ad.media_path,duration_seconds:ad.duration_seconds}
- return <div className="designStage"><ZoneView zone={main} branch={branch} onError={onError} onEnded={ad.kind==='video'?onEnded:undefined} audioUnlocked={audioUnlocked} active={active} loopSingle={loopSingle} staticMode={staticMode} playSignal={playSignal} onPlaybackStatus={onPlaybackStatus} onReady={ready}/>{ad.layout!=='completa'&&<ZoneView zone={{id:'franja',name:'Franja OBS',x:0,y:1560,w:1080,h:360,kind:'live'}} branch={branch} onError={onError}/>}</div>
+ return <div className="designStage"><ZoneView zone={main} branch={branch} onError={onError} onEnded={ad.kind==='video'?onEnded:undefined} audioUnlocked={audioUnlocked} active={active} loopSingle={loopSingle} staticMode={staticMode} playSignal={playSignal} onPlaybackStatus={onPlaybackStatus} onReady={['image','video'].includes(ad.kind)&&ad.media_url?ready:undefined}/>{ad.layout!=='completa'&&<ZoneView zone={{id:'franja',name:'Franja OBS',x:0,y:1560,w:1080,h:360,kind:'live'}} branch={branch} onError={onError}/>}</div>
 }
 function Stage({children,width=1080,height=1920}:{children:any,width?:number,height?:number}){
  const ref=useRef<HTMLDivElement>(null);const [scale,setScale]=useState(.3)
