@@ -5,8 +5,8 @@ export type Screen={id:string;branch_id:string;name:string;rotation:number;last_
 export type ZoneKind='empty'|'image'|'video'|'qr'|'text'|'live'|'welcome'
 export type LiveConfig={logo:boolean;branch:boolean;time:boolean;date:boolean;open:boolean;countdown:boolean;countdown_label:string;countdown_date:string;notice:boolean;notice_text:string;whatsapp:boolean;redazul:boolean;redazul_text:string;weather:boolean}
 export const defaultLive=():LiveConfig=>({logo:true,branch:true,time:true,date:true,open:true,countdown:false,countdown_label:'Aniversario OBS',countdown_date:'2027-03-17',notice:false,notice_text:'Pregunta por envío a domicilio',whatsapp:true,redazul:false,redazul_text:'Red Azul: pregunta por tus puntos',weather:false})
-export const APP_VERSION='1.7.3'
-export const SW_VERSION='v8-logo-importado'
+export const APP_VERSION='1.7.4'
+export const SW_VERSION='v9-enlace-tv'
 export const LOGO_URL=logoObs
 export const DIAGNOSTIC_VIDEO_URL=`${import.meta.env.BASE_URL}assets/diagnostico-obs.mp4`
 export const TV_URL=()=>new URL(`${import.meta.env.BASE_URL}tv`,location.origin).href

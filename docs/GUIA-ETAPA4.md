@@ -84,7 +84,7 @@ La extensión `.mp4` no garantiza nada: adentro debe ir **H.264 (AVC)**, no H.26
 - Rotación por defecto en TV horizontal: contenido horizontal a 0° y contenido vertical girado 90° para llenar la pantalla. En Panel → Pantallas cada TV puede fijar la dirección vertical en 90° o 270°, o dejarla en Automático.
 
 ## Publicación, logo, video, imágenes y diagnóstico (1.7.2)
-- **Versión visible:** antes de pantalla completa, `/tv` muestra abajo a la izquierda `v1.7.3 · SW v8-logo-importado`.
+- **Versión visible:** antes de pantalla completa, `/tv` muestra abajo a la izquierda `v1.7.4 · SW v9-enlace-tv`.
 - **Revisar publicación en GitHub:** repo `obs-tv` → pestaña **Actions** → corrida más reciente de **Publicar en GitHub Pages**. Debe tener palomita verde en `build` y `deploy`. Si `npm test` falla, no se publica y la TV sigue con la versión anterior.
 - **Logo en GitHub Pages:** todas las rutas usan la base real del repositorio. En Panel → Pantallas se muestra la dirección completa de TV con botón **Copiar dirección**.
 - **Logo actual:** no hay SVG en el proyecto; el PNG mide **256×89 px**, menos de 1200 px de ancho. Se ve bien en tamaños actuales, pero conviene pedir el logo original SVG o PNG grande para zonas protagonistas.
@@ -95,3 +95,10 @@ La extensión `.mp4` no garantiza nada: adentro debe ir **H.264 (AVC)**, no H.26
 - **Imágenes:** se guarda el original y una versión WebP calidad 92 del tamaño exacto de la zona, sin agrandar la imagen; si es chica avisa «Se verá pixelada. Súbela de al menos ___ × ___». El fondo borroso se genera una vez al subir; la TV ya no usa `filter: blur`. Archivos con `cacheControl` de un año.
 - **Diagnóstico:** abre la dirección de TV con `?diagnostico=1` al final. Muestra navegador, resolución, devicePixelRatio, formatos, caché, versión SW, patrón de nitidez y video de prueba sin giro y con giro CSS 90°, con error y cuadros perdidos. Fotografía esa pantalla antes de dar por resuelto el giro en esa TV.
 - **Solo se comprueba en TV real:** ciclo de video 30 minutos sin negro/blanco/logo entre vueltas, mezcla 2 videos + 2 imágenes, apagar/prender sin internet y nitidez de foto 1080×1920 con texto pequeño.
+
+
+## Enlace de TV recuperable (1.7.4)
+- Antes de publicar esta versión, ejecuta una vez en Supabase → SQL Editor el archivo `supabase/migrations/202612170005_enlace_tv_recuperable.sql`.
+- Si una TV ya estaba atorada mostrando el código y no cierras esa pantalla, al correr el SQL debe cambiar sola en el siguiente sondeo, sin meter otro código.
+- La TV sondea de inmediato y cada 2 segundos, reanuda el mismo código si se recarga y cambia a contenido aunque su navegador no pueda guardar la credencial; en ese caso avisa antes de pantalla completa que al apagarla puede pedir código otra vez.
+- En el panel, una pantalla recién reclamada dice «Esperando confirmación de la TV» hasta que la TV confirma; ya no se presenta como conectada solo por aceptar el código.
