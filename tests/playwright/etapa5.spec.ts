@@ -46,7 +46,7 @@ test('Etapa 5 móvil y TV: navegación completa, versión nueva y movimiento red
  await mobile.close()
  const tv=await browser.newContext({viewport:{width:1080,height:1920}})
  const tvPage=await tv.newPage();await tvPage.goto('/tv')
- await expect(tvPage.locator('[data-tv-version]')).toContainText('v1.8.0')
+ await expect(tvPage.locator('[data-tv-version]')).toContainText('v1.8.1')
  await expect(tvPage.locator('[data-tv-layer]')).toHaveCount(2)
  await tvPage.screenshot({path:'capturas-etapa5/tv-vertical.png'})
  await tv.close()

@@ -1,12 +1,12 @@
 import { createClient } from '@supabase/supabase-js'
 import logoObs from './assets/logo-obs.png'
-export type Branch={id:string;slug:string;name:string;address:string;phone:string;whatsapp:string;maps_url:string;photo_url:string;hours:Record<string,string[][]>;closures:string[]}
+export type Branch={id:string;slug:string;name:string;address:string;phone:string;whatsapp:string;maps_url:string;photo_url:string;hours:Record<string,string[][]>;closures:string[];weather_city?:string}
 export type Screen={id:string;branch_id:string;name:string;rotation:number;last_seen_at:string|null;current_ad_title:string;reload_requested_at:string|null}
 export type ZoneKind='empty'|'image'|'video'|'qr'|'text'|'live'|'welcome'
 export type LiveConfig={logo:boolean;branch:boolean;time:boolean;date:boolean;open:boolean;countdown:boolean;countdown_label:string;countdown_date:string;notice:boolean;notice_text:string;whatsapp:boolean;redazul:boolean;redazul_text:string;weather:boolean}
 export const defaultLive=():LiveConfig=>({logo:true,branch:true,time:true,date:true,open:true,countdown:false,countdown_label:'Aniversario OBS',countdown_date:'2027-03-17',notice:false,notice_text:'Pregunta por envío a domicilio',whatsapp:true,redazul:false,redazul_text:'Red Azul: pregunta por tus puntos',weather:false})
-export const APP_VERSION='1.8.0'
-export const SW_VERSION='v14-etapa5-premium'
+export const APP_VERSION='1.8.1'
+export const SW_VERSION='v15-editor-clima'
 export const LOGO_URL=logoObs
 export const DIAGNOSTIC_VIDEO_URL=`${import.meta.env.BASE_URL}assets/diagnostico-obs.mp4`
 export const TV_URL=()=>new URL(`${import.meta.env.BASE_URL}tv`,location.origin).href

@@ -2,7 +2,7 @@
 // Cachés versionadas: al subir VERSION se borran las anteriores en activate.
 // Regla de oro: el handler fetch SIEMPRE devuelve una Response válida,
 // nunca undefined ni respuestas vacías (ese fue el error del sw.js viejo).
-const VERSION = 'v14-etapa5-premium';
+const VERSION = 'v15-editor-clima';
 const SCOPE = new URL(self.registration.scope).pathname;
 const SHELL = `obs-carteleria-shell-${VERSION}`;
 const MEDIA = `obs-carteleria-media-${VERSION}`;

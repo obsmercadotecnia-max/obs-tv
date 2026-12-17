@@ -536,3 +536,9 @@ nav button.active{background:var(--obs-navy);color:#fff;box-shadow:0 8px 20px rg
 .obsStage .wc2 .wc2Date{max-height:100%;overflow:hidden}
 
 .editorTop button{padding:10px 12px}.editorName{min-width:130px}
+
+/* 1.8.1 · Editor a toda la pantalla (antes quedaba chico al centro) */
+.modal.editorModal{padding:0!important;place-items:stretch!important}
+.sheet.editorSheet3{width:100vw!important;height:100dvh!important;max-height:100dvh!important;border-radius:0!important;border:0!important}
+.editorBody{grid-template-columns:300px minmax(0,1fr) 360px}
+@media(max-width:1100px){.editorBody{grid-template-columns:240px minmax(0,1fr) 300px}}

@@ -208,7 +208,7 @@ function Branches({branches,setBranches,setMsg}:any){const [id,setId]=useState(b
  const copy=async()=>{const fields=copyFields.filter(f=>String((b as any)[f]||'').trim());if(!fields.length||!copyTo.length)return setMsg('Elige datos con contenido y sucursales destino. Nunca se copia vacío.');if(!confirm(`Copiar ${fields.join(', ')} a ${copyTo.length} sucursal(es)?`))return;try{if(supabase)for(const id of copyTo){const {error}=await supabase.from('branches').update(Object.fromEntries(fields.map(f=>[f,(b as any)[f]]))).eq('id',id);if(error)throw error}setBranches(branches.map((x:Branch)=>copyTo.includes(x.id)?{...x,...Object.fromEntries(fields.map(f=>[f,(b as any)[f]]))}:x));setMsg('Datos copiados solo donde elegiste.')}catch(e:any){setMsg(`No se pudieron copiar los datos: ${e.message}`)}}
  const days:[string,string][]=[['mon','Lunes'],['tue','Martes'],['wed','Miércoles'],['thu','Jueves'],['fri','Viernes'],['sat','Sábado'],['sun','Domingo']]
  return <section className="sectionPage"><p className="eyebrow">Datos públicos</p><h1>Sucursales</h1><p className="sectionLead">Horario, WhatsApp y foto que ven tus clientes en pantalla.</p><label>Elige sucursal<select value={b.id} onChange={e=>setId(e.target.value)}>{branches.map((x:Branch)=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
- <div className="panel grid"><label>Nombre<input value={b.name} onChange={e=>set({name:e.target.value})}/></label><label>Dirección<input value={b.address} onChange={e=>set({address:e.target.value})}/></label><label>Teléfono<input value={b.phone} onChange={e=>set({phone:e.target.value})}/></label><label>WhatsApp<input value={b.whatsapp} onChange={e=>set({whatsapp:e.target.value})}/></label><label>Enlace de Maps<input value={b.maps_url} onChange={e=>set({maps_url:e.target.value})}/></label><label>Foto de la sucursal<input type="file" accept="image/*" onChange={async e=>{const f=e.target.files?.[0];if(!f)return;try{if(supabase){const path=`sucursales/${b.slug}-${Date.now()}`;const up=await supabase.storage.from('carteleria').upload(path,f,{upsert:true,cacheControl:'31536000',contentType:f.type||undefined});if(up.error)throw up.error;set({photo_url:supabase.storage.from('carteleria').getPublicUrl(path).data.publicUrl});setMsg('Foto subida. Da “Guardar sucursal” para conservarla.')}else set({photo_url:URL.createObjectURL(f)})}catch(err:any){setMsg(`No se pudo subir la foto: ${err.message}`)}}}/></label></div>
+ <div className="panel grid"><label>Nombre<input value={b.name} onChange={e=>set({name:e.target.value})}/></label><label>Ciudad para el clima<input value={b.weather_city||''} placeholder={b.name} onChange={e=>set({weather_city:e.target.value})}/></label><label>Dirección<input value={b.address} onChange={e=>set({address:e.target.value})}/></label><label>Teléfono<input value={b.phone} onChange={e=>set({phone:e.target.value})}/></label><label>WhatsApp<input value={b.whatsapp} onChange={e=>set({whatsapp:e.target.value})}/></label><label>Enlace de Maps<input value={b.maps_url} onChange={e=>set({maps_url:e.target.value})}/></label><label>Foto de la sucursal<input type="file" accept="image/*" onChange={async e=>{const f=e.target.files?.[0];if(!f)return;try{if(supabase){const path=`sucursales/${b.slug}-${Date.now()}`;const up=await supabase.storage.from('carteleria').upload(path,f,{upsert:true,cacheControl:'31536000',contentType:f.type||undefined});if(up.error)throw up.error;set({photo_url:supabase.storage.from('carteleria').getPublicUrl(path).data.publicUrl});setMsg('Foto subida. Da “Guardar sucursal” para conservarla.')}else set({photo_url:URL.createObjectURL(f)})}catch(err:any){setMsg(`No se pudo subir la foto: ${err.message}`)}}}/></label></div>
  <div className="panel"><h2>Horario</h2>{days.map(([k,label])=><div className="hours" key={k}><b>{label}</b>{[0,1].map(i=><span key={i}><input type="time" value={b.hours[k]?.[i]?.[0]||''} onChange={e=>{const hours=structuredClone(b.hours);hours[k]=hours[k]||[];hours[k][i]=[e.target.value,hours[k][i]?.[1]||''];set({hours})}}/>–<input type="time" value={b.hours[k]?.[i]?.[1]||''} onChange={e=>{const hours=structuredClone(b.hours);hours[k]=hours[k]||[];hours[k][i]=[hours[k][i]?.[0]||'',e.target.value];set({hours})}}/></span>)}</div>)}
  <label>Días festivos o cierres, uno por línea AAAA-MM-DD<textarea value={(b.closures||[]).join('\n')} onChange={e=>set({closures:e.target.value.split('\n').map(x=>x.trim()).filter(Boolean)})}/></label><button className="primary big" onClick={save}>Guardar sucursal</button></div>
  <div className="panel"><h2>Copiar datos a otras sucursales</h2><p>Elige qué campos y a cuáles. Lo vacío nunca sobrescribe.</p><div className="chips">{[['whatsapp','WhatsApp'],['phone','Teléfono'],['maps_url','Maps'],['photo_url','Foto']].map(([f,l])=><label className="check" key={f}><input type="checkbox" checked={copyFields.includes(f)} onChange={e=>setCopyFields(e.target.checked?[...copyFields,f]:copyFields.filter(x=>x!==f))}/>{l}</label>)}</div>
@@ -217,17 +217,17 @@ function Branches({branches,setBranches,setMsg}:any){const [id,setId]=useState(b
 
 function LiveEditor({value,onChange}:{value:LiveConfig,onChange:(v:LiveConfig)=>void}){
  const set=(patch:Partial<LiveConfig>)=>onChange({...value,...patch})
- const items:[keyof LiveConfig,string][]=[['logo','Logo OBS'],['branch','Sucursal'],['time','Hora'],['date','Fecha'],['open','Abierto / cerrado'],['countdown','Cuenta regresiva'],['notice','Aviso editable'],['whatsapp','WhatsApp de la sucursal'],['redazul','Red Azul'],['weather','Clima (por configurar)']]
+ const items:[keyof LiveConfig,string][]=[['logo','Logo OBS'],['branch','Sucursal'],['time','Hora'],['date','Fecha'],['open','Abierto / cerrado'],['countdown','Cuenta regresiva'],['notice','Aviso editable'],['whatsapp','WhatsApp de la sucursal'],['redazul','Red Azul'],['weather','Clima de la sucursal']]
  return <div className="liveEditor"><h4>Zona viva · elige qué se ve</h4><p className="hint">Hora, fecha y abierto/cerrado salen solos de la sucursal. Los datos rotan sin cambiar el tamaño.</p>
  <div className="grid">{items.map(([k,l])=><label className="check" key={k}><input type="checkbox" checked={Boolean(value[k])} onChange={e=>set({[k]:e.target.checked} as Partial<LiveConfig>)}/>{l}</label>)}</div>
  {value.countdown&&<div className="grid"><label>Texto cuenta regresiva<input value={value.countdown_label} onChange={e=>set({countdown_label:e.target.value})}/></label><label>Fecha<input type="date" value={value.countdown_date} onChange={e=>set({countdown_date:e.target.value})}/></label></div>}
  {value.notice&&<label>Aviso<input value={value.notice_text} onChange={e=>set({notice_text:e.target.value})}/></label>}
  {value.redazul&&<label>Texto Red Azul<input value={value.redazul_text} onChange={e=>set({redazul_text:e.target.value})}/></label>}
- {value.weather&&<p className="hint">Clima por configurar con fuente comercial. No se usa Open-Meteo. En pantalla se muestra “Clima por configurar” hasta conectar la fuente.</p>}
+ {value.weather&&<p className="hint">Clima real de la ciudad de cada sucursal (WeatherAPI vía Supabase, llave fuera del navegador). Sin conectar, se muestra “Clima por configurar”; nunca se inventa.</p>}
  </div>
 }
 function LiveView({zone,branch}:{zone:Zone,branch:Branch}){
- const cfg={...defaultLive(),...(zone.live||{})};const [now,setNow]=useState(new Date());const [tick,setTick]=useState(0)
+ const cfg={...defaultLive(),...(zone.live||{})};const weather=useWeather(branch);const [now,setNow]=useState(new Date());const [tick,setTick]=useState(0)
  useEffect(()=>{const t=setInterval(()=>setNow(new Date()),1000);const r=setInterval(()=>setTick(x=>x+1),6500);return()=>{clearInterval(t);clearInterval(r)}},[])
  const s=openState(branch)
  const hora=new Intl.DateTimeFormat('es-MX',{timeZone:'America/Mexico_City',hour:'numeric',minute:'2-digit'}).format(now)
@@ -241,7 +241,7 @@ function LiveView({zone,branch}:{zone:Zone,branch:Branch}){
   cfg.whatsapp&&branch.whatsapp?{label:'WhatsApp',value:branch.whatsapp}:null,
   cfg.redazul&&cfg.redazul_text?{label:'Red Azul',value:cfg.redazul_text}:null,
   cfg.countdown?{label:cfg.countdown_label||'Cuenta regresiva',value:`Faltan ${days} días`}:null,
-  cfg.weather?{label:'Clima',value:'Por configurar'}:null
+  cfg.weather?{label:'Clima',value:weatherLabel(weather)}:null
  ].filter(Boolean) as LiveDatum[]
  const [statusMain,...statusRest]=s.label.split(' ');const statusDetail=statusRest.join(' ')
  const L=livePremium(zone.w,zone.h)
@@ -480,10 +480,33 @@ function TV(){
   {fsOverlay}
  </main>
 }
+
+// Clima por sucursal: la llave vive SOLO en Supabase (Edge Function "clima",
+// secreto WEATHERAPI_KEY). El navegador/TV nunca ve la llave. Sin configurar
+// o sin dato fresco, no se inventa nada.
+export type WeatherData={city:string;temp_c:number;condition:string;updated_at:string}
+const weatherCache=new Map<string,{at:number,data:WeatherData|null}>()
+function useWeather(branch:Branch){
+ const city=(branch.weather_city||branch.name||'').trim()
+ const [data,setData]=useState<WeatherData|null>(()=>weatherCache.get(branch.slug)?.data||null)
+ useEffect(()=>{let alive=true;if(!city)return
+  const load=async()=>{const hit=weatherCache.get(branch.slug);if(hit&&Date.now()-hit.at<30*60000){if(alive)setData(hit.data);return}
+   try{const base=(import.meta as any).env?.VITE_SUPABASE_URL;const anon=(import.meta as any).env?.VITE_SUPABASE_ANON_KEY
+    if(!base)throw new Error('sin configurar')
+    const r=await fetch(`${base}/functions/v1/clima?q=${encodeURIComponent(city)}`,{headers:anon?{apikey:anon,Authorization:`Bearer ${anon}`}:{}})
+    if(!r.ok)throw new Error(String(r.status));const j=await r.json()
+    const d:WeatherData={city:j.city||city,temp_c:Math.round(j.temp_c),condition:j.condition||'',updated_at:j.updated_at||new Date().toISOString()}
+    weatherCache.set(branch.slug,{at:Date.now(),data:d});if(alive)setData(d)
+   }catch{weatherCache.set(branch.slug,{at:Date.now(),data:null});if(alive)setData(null)}}
+  load();const t=setInterval(load,30*60000);return()=>{alive=false;clearInterval(t)}},[branch.slug,city])
+ return data
+}
+const weatherLabel=(w:WeatherData|null)=>w?`${w.temp_c}°C · ${w.condition} · ${w.city}`:'Clima por configurar'
+
 function Welcome({branch,width=1080,height=1920}:{branch:Branch,width?:number,height?:number}){
  const s=openState(branch);const W=welcomePremium(width,height)
  const title=`Bienvenido a OBS ${branch.name}`
- const pills=<div className="wc2Pills" style={{gap:14}}><span style={{fontSize:W.pillSize}}><i className={s.open?'on':'off'}/>{s.label}</span>{branch.whatsapp&&<span style={{fontSize:W.pillSize}}>WhatsApp {branch.whatsapp}</span>}</div>
+ const weather=useWeather(branch);const pills=<div className="wc2Pills" style={{gap:14}}><span style={{fontSize:W.pillSize}}>{weatherLabel(weather)}</span><span style={{fontSize:W.pillSize}}><i className={s.open?'on':'off'}/>{s.label}</span>{branch.whatsapp&&<span style={{fontSize:W.pillSize}}>WhatsApp {branch.whatsapp}</span>}</div>
  const date=W.showDate?<small className="wc2Date" style={{fontSize:W.dateSize}}>{timeLabel()}</small>:null
  if(W.mode==='fila')return <section className="wc2 wc2Fila" style={{padding:`0 ${W.pad}px`,gridTemplateColumns:`${W.logoW}px minmax(0,1fr) ${W.metaW}px`,columnGap:W.gap}}>
   <img className="wc2Logo" src={LOGO_URL} alt="OBS" style={{width:W.logoW}}/>
