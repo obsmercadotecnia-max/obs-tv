@@ -1,7 +1,7 @@
 {
   "name": "panel-carteleria-obs",
   "private": true,
-  "version": "1.6.1-etapa4-pages",
+  "version": "1.7.3-logo",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5190",
@@ -12,7 +12,9 @@
     "build:pages": "tsc -b && vite build && cp dist/index.html dist/404.html"
   },
   "dependencies": {
+    "@mediabunny/aac-encoder": "^1.66.8",
     "@supabase/supabase-js": "^2.47.10",
+    "mediabunny": "^1.66.8",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
